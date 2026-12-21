@@ -1,0 +1,351 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/database.dart';
+import '../../data/repository_exception.dart';
+import 'life_goals_vault.dart';
+import 'unlocked_lists.dart';
+
+Future<bool> ensureListUnlocked(
+  BuildContext context,
+  WidgetRef ref,
+  TodoList list,
+) async {
+  final vault = ref.read(lifeGoalsVaultProvider);
+  if (vault.isUnlockedFor(list.id)) {
+    return true;
+  }
+  final bool hasPassword;
+  try {
+    hasPassword = await vault.hasPassword(list.id);
+  } on RepositoryException catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
+    return false;
+  }
+  if (!context.mounted) {
+    return false;
+  }
+  if (!hasPassword) {
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => _SetPasswordDialog(list: list),
+        ) ??
+        false;
+  }
+  return await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => _UnlockDialog(list: list),
+      ) ??
+      false;
+}
+
+Future<bool> showChangePasswordDialog(
+  BuildContext context,
+  TodoList list,
+) async {
+  return await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => _ChangePasswordDialog(list: list),
+      ) ??
+      false;
+}
+
+class _SetPasswordDialog extends ConsumerStatefulWidget {
+  const _SetPasswordDialog({required this.list});
+
+  final TodoList list;
+
+  @override
+  ConsumerState<_SetPasswordDialog> createState() => _SetPasswordDialogState();
+}
+
+class _SetPasswordDialogState extends ConsumerState<_SetPasswordDialog> {
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final password = _password.text;
+    if (password.isEmpty) {
+      setState(() => _error = 'Password cannot be empty.');
+      return;
+    }
+    if (password != _confirm.text) {
+      setState(() => _error = 'Passwords do not match.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(lifeGoalsSessionProvider.notifier)
+          .setPassword(widget.list.id, password);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } on RepositoryException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _busy = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not set the password.';
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Set a password for ${widget.list.title}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'This list stays private on this device. There is no recovery.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _password,
+            autofocus: true,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Password'),
+          ),
+          TextField(
+            controller: _confirm,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: 'Confirm password',
+              errorText: _error,
+            ),
+            onSubmitted: (_) => _busy ? null : _save(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(_busy ? 'Working...' : 'Set password'),
+        ),
+      ],
+    );
+  }
+}
+
+class _UnlockDialog extends ConsumerStatefulWidget {
+  const _UnlockDialog({required this.list});
+
+  final TodoList list;
+
+  @override
+  ConsumerState<_UnlockDialog> createState() => _UnlockDialogState();
+}
+
+class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
+  final _password = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _unlock() async {
+    final password = _password.text;
+    if (password.isEmpty) {
+      setState(() => _error = 'Enter the password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final unlocked = await ref
+          .read(lifeGoalsSessionProvider.notifier)
+          .unlock(widget.list.id, password);
+      if (!mounted) {
+        return;
+      }
+      if (unlocked) {
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() {
+          _error = 'Incorrect password.';
+          _busy = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not unlock the list.';
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Unlock ${widget.list.title}'),
+      content: TextField(
+        controller: _password,
+        autofocus: true,
+        obscureText: true,
+        decoration: InputDecoration(labelText: 'Password', errorText: _error),
+        onSubmitted: (_) => _busy ? null : _unlock(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _unlock,
+          child: Text(_busy ? 'Working...' : 'Unlock'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChangePasswordDialog extends ConsumerStatefulWidget {
+  const _ChangePasswordDialog({required this.list});
+
+  final TodoList list;
+
+  @override
+  ConsumerState<_ChangePasswordDialog> createState() =>
+      _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_next.text.isEmpty) {
+      setState(() => _error = 'The new password cannot be empty.');
+      return;
+    }
+    if (_next.text != _confirm.text) {
+      setState(() => _error = 'The new passwords do not match.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(lifeGoalsSessionProvider.notifier)
+          .changePassword(
+            widget.list.id,
+            current: _current.text,
+            next: _next.text,
+          );
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } on RepositoryException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _busy = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not change the password.';
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Change password for ${widget.list.title}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _current,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Current password'),
+            ),
+            TextField(
+              controller: _next,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: 'New password',
+                errorText: _error,
+              ),
+            ),
+            TextField(
+              controller: _confirm,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirm new password',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(_busy ? 'Working...' : 'Change'),
+        ),
+      ],
+    );
+  }
+}
