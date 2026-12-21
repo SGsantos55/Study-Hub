@@ -1,0 +1,452 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pdfx/pdfx.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/database.dart';
+import '../../data/repository_exception.dart';
+import 'study_hub_repository.dart';
+import 'study_hub_screen.dart';
+
+class SubjectDetailScreen extends ConsumerWidget {
+  const SubjectDetailScreen({super.key, required this.subjectId});
+
+  final int subjectId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final subject = ref.watch(subjectProvider(subjectId));
+    return subject.when(
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text('Failed: $error')),
+      ),
+      data: (value) {
+        if (value == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: const Center(child: Text('Subject not found.')),
+          );
+        }
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(value.name),
+              leading: BackButton(onPressed: () => context.go('/study')),
+              actions: [
+                PopupMenuButton<String>(
+                  onSelected: (action) =>
+                      _onAction(context, ref, value, action),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'rename', child: Text('Rename')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ],
+              bottom: const TabBar(
+                tabs: [
+                  Tab(text: 'Resources'),
+                  Tab(text: 'Notes'),
+                ],
+              ),
+            ),
+            body: TabBarView(
+              children: [
+                _ResourcesTab(subjectId: subjectId),
+                _NotesTab(subjectId: subjectId),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _onAction(
+    BuildContext context,
+    WidgetRef ref,
+    Subject subject,
+    String action,
+  ) async {
+    final repository = ref.read(studyHubRepositoryProvider);
+    if (action == 'rename') {
+      final name = await askText(
+        context,
+        title: 'Rename subject',
+        initial: subject.name,
+      );
+      if (name == null) {
+        return;
+      }
+      try {
+        await repository.renameSubject(subject.id, name);
+        ref.invalidate(subjectProvider(subject.id));
+        ref.invalidate(subjectsProvider);
+      } on RepositoryException catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+      }
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete subject?'),
+        content: const Text('Its links, PDFs, and notes will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await repository.deleteSubject(subject.id);
+    ref.invalidate(subjectsProvider);
+    if (context.mounted) {
+      context.go('/study');
+    }
+  }
+}
+
+class _ResourcesTab extends ConsumerWidget {
+  const _ResourcesTab({required this.subjectId});
+
+  final int subjectId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final links = ref.watch(subjectLinksProvider(subjectId));
+    final files = ref.watch(subjectFilesProvider(subjectId));
+    final linkItems = links.value ?? const <SubjectLink>[];
+    final fileItems = files.value ?? const <SubjectFile>[];
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        _Header(
+          'Links',
+          action: TextButton.icon(
+            onPressed: () => _addLink(context, ref),
+            icon: const Icon(Icons.add_link),
+            label: const Text('Add link'),
+          ),
+        ),
+        if (linkItems.isEmpty) const _Empty('No links yet.'),
+        for (final link in linkItems)
+          _ResourceCard(
+            child: ListTile(
+              leading: const Icon(Icons.link),
+              title: Text(link.title),
+              subtitle: Text(
+                link.url,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => launchUrl(
+                Uri.parse(link.url),
+                mode: LaunchMode.externalApplication,
+              ),
+              trailing: IconButton(
+                tooltip: 'Remove link',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  await ref
+                      .read(studyHubRepositoryProvider)
+                      .deleteLink(link.id);
+                  ref.invalidate(subjectLinksProvider(subjectId));
+                },
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        _Header(
+          'PDFs',
+          action: TextButton.icon(
+            onPressed: () => _attach(context, ref),
+            icon: const Icon(Icons.attach_file),
+            label: const Text('Attach PDF'),
+          ),
+        ),
+        if (fileItems.isEmpty) const _Empty('No PDFs attached.'),
+        for (final file in fileItems)
+          _ResourceCard(
+            child: ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined),
+              title: Text(file.name),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _PdfViewerScreen(file: file),
+                ),
+              ),
+              trailing: IconButton(
+                tooltip: 'Remove PDF',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  await ref.read(studyHubRepositoryProvider).deleteFile(file);
+                  ref.invalidate(subjectFilesProvider(subjectId));
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _addLink(BuildContext context, WidgetRef ref) async {
+    final title = TextEditingController();
+    final url = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add link'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: title,
+              decoration: const InputDecoration(labelText: 'Title (optional)'),
+            ),
+            TextField(
+              controller: url,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(labelText: 'https://...'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) {
+      return;
+    }
+    try {
+      await ref
+          .read(studyHubRepositoryProvider)
+          .addLink(subjectId, title.text, url.text);
+      ref.invalidate(subjectLinksProvider(subjectId));
+    } on RepositoryException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
+  Future<void> _attach(BuildContext context, WidgetRef ref) async {
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    final path = picked?.path;
+    if (picked == null || path == null) {
+      return;
+    }
+    await ref
+        .read(studyHubRepositoryProvider)
+        .attachFile(subjectId, sourcePath: path, name: picked.name);
+    ref.invalidate(subjectFilesProvider(subjectId));
+  }
+}
+
+class _NotesTab extends ConsumerStatefulWidget {
+  const _NotesTab({required this.subjectId});
+
+  final int subjectId;
+
+  @override
+  ConsumerState<_NotesTab> createState() => _NotesTabState();
+}
+
+class _NotesTabState extends ConsumerState<_NotesTab> {
+  final TextEditingController _controller = TextEditingController();
+  late final StudyHubRepository _repository;
+  Timer? _debounce;
+  bool _loaded = false;
+  bool _dirty = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = ref.read(studyHubRepositoryProvider);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final subject = await _repository.subject(widget.subjectId);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _controller.text = subject?.notes ?? '';
+      _loaded = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    if (_dirty) {
+      unawaited(_repository.saveNotes(widget.subjectId, _controller.text));
+    }
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String _) {
+    _dirty = true;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _save);
+  }
+
+  Future<void> _save() async {
+    _dirty = false;
+    if (mounted) {
+      setState(() => _saving = true);
+    }
+    await _repository.saveNotes(widget.subjectId, _controller.text);
+    if (mounted) {
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              onChanged: _onChanged,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              decoration: const InputDecoration(
+                hintText: 'Write anything. It saves automatically.',
+                contentPadding: EdgeInsets.all(16),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _saving || _dirty ? 'Saving…' : 'Saved',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResourceCard extends StatelessWidget {
+  const _ResourceCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(clipBehavior: Clip.antiAlias, child: child);
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.label, {required this.action});
+
+  final String label;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          action,
+        ],
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Text(text),
+    );
+  }
+}
+
+class _PdfViewerScreen extends StatefulWidget {
+  const _PdfViewerScreen({required this.file});
+
+  final SubjectFile file;
+
+  @override
+  State<_PdfViewerScreen> createState() => _PdfViewerScreenState();
+}
+
+class _PdfViewerScreenState extends State<_PdfViewerScreen> {
+  late final PdfControllerPinch _controller = PdfControllerPinch(
+    document: PdfDocument.openFile(widget.file.path),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.file.name)),
+      body: PdfViewPinch(controller: _controller),
+    );
+  }
+}
