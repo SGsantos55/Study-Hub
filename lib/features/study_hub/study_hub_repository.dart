@@ -102,6 +102,15 @@ class StudyHubRepository {
         );
   }
 
+  Future<void> renamePhoto(int id, String name) {
+    final trimmed = name.trim();
+    return (_database.update(
+      _database.subjectPhotos,
+    )..where((t) => t.id.equals(id))).write(
+      SubjectPhotosCompanion(name: Value(trimmed.isEmpty ? null : trimmed)),
+    );
+  }
+
   Future<void> deletePhoto(SubjectPhoto photo) async {
     await (_database.delete(
       _database.subjectPhotos,

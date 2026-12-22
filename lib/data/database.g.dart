@@ -2446,8 +2446,17 @@ class $SubjectPhotosTable extends SubjectPhotos
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
-  List<GeneratedColumn> get $columns => [id, subjectId, path, takenAt];
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, subjectId, path, takenAt, name];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2487,6 +2496,12 @@ class $SubjectPhotosTable extends SubjectPhotos
     } else if (isInserting) {
       context.missing(_takenAtMeta);
     }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
     return context;
   }
 
@@ -2512,6 +2527,10 @@ class $SubjectPhotosTable extends SubjectPhotos
         DriftSqlType.string,
         data['${effectivePrefix}taken_at'],
       )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      ),
     );
   }
 
@@ -2526,11 +2545,13 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
   final int subjectId;
   final String path;
   final String takenAt;
+  final String? name;
   const SubjectPhoto({
     required this.id,
     required this.subjectId,
     required this.path,
     required this.takenAt,
+    this.name,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2539,6 +2560,9 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
     map['subject_id'] = Variable<int>(subjectId);
     map['path'] = Variable<String>(path);
     map['taken_at'] = Variable<String>(takenAt);
+    if (!nullToAbsent || name != null) {
+      map['name'] = Variable<String>(name);
+    }
     return map;
   }
 
@@ -2548,6 +2572,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       subjectId: Value(subjectId),
       path: Value(path),
       takenAt: Value(takenAt),
+      name: name == null && nullToAbsent ? const Value.absent() : Value(name),
     );
   }
 
@@ -2561,6 +2586,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       subjectId: serializer.fromJson<int>(json['subjectId']),
       path: serializer.fromJson<String>(json['path']),
       takenAt: serializer.fromJson<String>(json['takenAt']),
+      name: serializer.fromJson<String?>(json['name']),
     );
   }
   @override
@@ -2571,6 +2597,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       'subjectId': serializer.toJson<int>(subjectId),
       'path': serializer.toJson<String>(path),
       'takenAt': serializer.toJson<String>(takenAt),
+      'name': serializer.toJson<String?>(name),
     };
   }
 
@@ -2579,11 +2606,13 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
     int? subjectId,
     String? path,
     String? takenAt,
+    Value<String?> name = const Value.absent(),
   }) => SubjectPhoto(
     id: id ?? this.id,
     subjectId: subjectId ?? this.subjectId,
     path: path ?? this.path,
     takenAt: takenAt ?? this.takenAt,
+    name: name.present ? name.value : this.name,
   );
   SubjectPhoto copyWithCompanion(SubjectPhotosCompanion data) {
     return SubjectPhoto(
@@ -2591,6 +2620,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       subjectId: data.subjectId.present ? data.subjectId.value : this.subjectId,
       path: data.path.present ? data.path.value : this.path,
       takenAt: data.takenAt.present ? data.takenAt.value : this.takenAt,
+      name: data.name.present ? data.name.value : this.name,
     );
   }
 
@@ -2600,13 +2630,14 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
           ..write('id: $id, ')
           ..write('subjectId: $subjectId, ')
           ..write('path: $path, ')
-          ..write('takenAt: $takenAt')
+          ..write('takenAt: $takenAt, ')
+          ..write('name: $name')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, subjectId, path, takenAt);
+  int get hashCode => Object.hash(id, subjectId, path, takenAt, name);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2614,7 +2645,8 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
           other.id == this.id &&
           other.subjectId == this.subjectId &&
           other.path == this.path &&
-          other.takenAt == this.takenAt);
+          other.takenAt == this.takenAt &&
+          other.name == this.name);
 }
 
 class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
@@ -2622,17 +2654,20 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
   final Value<int> subjectId;
   final Value<String> path;
   final Value<String> takenAt;
+  final Value<String?> name;
   const SubjectPhotosCompanion({
     this.id = const Value.absent(),
     this.subjectId = const Value.absent(),
     this.path = const Value.absent(),
     this.takenAt = const Value.absent(),
+    this.name = const Value.absent(),
   });
   SubjectPhotosCompanion.insert({
     this.id = const Value.absent(),
     required int subjectId,
     required String path,
     required String takenAt,
+    this.name = const Value.absent(),
   }) : subjectId = Value(subjectId),
        path = Value(path),
        takenAt = Value(takenAt);
@@ -2641,12 +2676,14 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     Expression<int>? subjectId,
     Expression<String>? path,
     Expression<String>? takenAt,
+    Expression<String>? name,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (subjectId != null) 'subject_id': subjectId,
       if (path != null) 'path': path,
       if (takenAt != null) 'taken_at': takenAt,
+      if (name != null) 'name': name,
     });
   }
 
@@ -2655,12 +2692,14 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     Value<int>? subjectId,
     Value<String>? path,
     Value<String>? takenAt,
+    Value<String?>? name,
   }) {
     return SubjectPhotosCompanion(
       id: id ?? this.id,
       subjectId: subjectId ?? this.subjectId,
       path: path ?? this.path,
       takenAt: takenAt ?? this.takenAt,
+      name: name ?? this.name,
     );
   }
 
@@ -2679,6 +2718,9 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     if (takenAt.present) {
       map['taken_at'] = Variable<String>(takenAt.value);
     }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
     return map;
   }
 
@@ -2688,7 +2730,8 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
           ..write('id: $id, ')
           ..write('subjectId: $subjectId, ')
           ..write('path: $path, ')
-          ..write('takenAt: $takenAt')
+          ..write('takenAt: $takenAt, ')
+          ..write('name: $name')
           ..write(')'))
         .toString();
   }
@@ -4862,6 +4905,7 @@ typedef $$SubjectPhotosTableCreateCompanionBuilder =
       required int subjectId,
       required String path,
       required String takenAt,
+      Value<String?> name,
     });
 typedef $$SubjectPhotosTableUpdateCompanionBuilder =
     SubjectPhotosCompanion Function({
@@ -4869,6 +4913,7 @@ typedef $$SubjectPhotosTableUpdateCompanionBuilder =
       Value<int> subjectId,
       Value<String> path,
       Value<String> takenAt,
+      Value<String?> name,
     });
 
 final class $$SubjectPhotosTableReferences
@@ -4921,6 +4966,11 @@ class $$SubjectPhotosTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SubjectsTableFilterComposer get subjectId {
     final $$SubjectsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -4969,6 +5019,11 @@ class $$SubjectPhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SubjectsTableOrderingComposer get subjectId {
     final $$SubjectsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5010,6 +5065,9 @@ class $$SubjectPhotosTableAnnotationComposer
 
   GeneratedColumn<String> get takenAt =>
       $composableBuilder(column: $table.takenAt, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
 
   $$SubjectsTableAnnotationComposer get subjectId {
     final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
@@ -5067,11 +5125,13 @@ class $$SubjectPhotosTableTableManager
                 Value<int> subjectId = const Value.absent(),
                 Value<String> path = const Value.absent(),
                 Value<String> takenAt = const Value.absent(),
+                Value<String?> name = const Value.absent(),
               }) => SubjectPhotosCompanion(
                 id: id,
                 subjectId: subjectId,
                 path: path,
                 takenAt: takenAt,
+                name: name,
               ),
           createCompanionCallback:
               ({
@@ -5079,11 +5139,13 @@ class $$SubjectPhotosTableTableManager
                 required int subjectId,
                 required String path,
                 required String takenAt,
+                Value<String?> name = const Value.absent(),
               }) => SubjectPhotosCompanion.insert(
                 id: id,
                 subjectId: subjectId,
                 path: path,
                 takenAt: takenAt,
+                name: name,
               ),
           withReferenceMapper: (p0) => p0
               .map(

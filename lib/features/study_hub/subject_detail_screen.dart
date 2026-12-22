@@ -443,12 +443,38 @@ class _PhotosTab extends ConsumerWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.file(
-                      File(photo.path),
-                      fit: BoxFit.cover,
-                      cacheWidth: 400,
-                      errorBuilder: (context, error, stack) =>
-                          const Icon(Icons.broken_image_outlined),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.file(
+                          File(photo.path),
+                          fit: BoxFit.cover,
+                          cacheWidth: 400,
+                          errorBuilder: (context, error, stack) =>
+                              const Icon(Icons.broken_image_outlined),
+                        ),
+                        if (photo.name != null)
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              width: double.infinity,
+                              color: Colors.black54,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              child: Text(
+                                photo.name!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 );
@@ -484,26 +510,60 @@ class _PhotosTab extends ConsumerWidget {
   }
 }
 
-class _PhotoViewerScreen extends ConsumerWidget {
+class _PhotoViewerScreen extends ConsumerStatefulWidget {
   const _PhotoViewerScreen({required this.photo, required this.subjectId});
 
   final SubjectPhoto photo;
   final int subjectId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PhotoViewerScreen> createState() => _PhotoViewerScreenState();
+}
+
+class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
+  late String? _name = widget.photo.name;
+
+  Future<void> _rename() async {
+    final value = await askText(
+      context,
+      title: 'Rename photo',
+      initial: _name,
+      label: 'Photo name',
+    );
+    if (value == null) {
+      return;
+    }
+    await ref
+        .read(studyHubRepositoryProvider)
+        .renamePhoto(widget.photo.id, value);
+    ref.invalidate(subjectPhotosProvider(widget.subjectId));
+    if (mounted) {
+      setState(() => _name = value.trim().isEmpty ? null : value.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = widget.photo;
+    final subjectId = widget.subjectId;
     final taken = DateTime.tryParse(photo.takenAt);
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          taken == null
-              ? 'Photo'
-              : '${taken.year}-${taken.month.toString().padLeft(2, '0')}-'
-                    '${taken.day.toString().padLeft(2, '0')} '
-                    '${taken.hour.toString().padLeft(2, '0')}:'
-                    '${taken.minute.toString().padLeft(2, '0')}',
+          _name ??
+              (taken == null
+                  ? 'Photo'
+                  : '${taken.year}-${taken.month.toString().padLeft(2, '0')}-'
+                        '${taken.day.toString().padLeft(2, '0')} '
+                        '${taken.hour.toString().padLeft(2, '0')}:'
+                        '${taken.minute.toString().padLeft(2, '0')}'),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Rename photo',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: _rename,
+          ),
           IconButton(
             tooltip: 'Delete photo',
             icon: const Icon(Icons.delete_outline),

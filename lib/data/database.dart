@@ -80,6 +80,7 @@ class SubjectPhotos extends Table {
       integer().references(Subjects, #id, onDelete: KeyAction.cascade)();
   TextColumn get path => text()();
   TextColumn get takenAt => text()();
+  TextColumn get name => text().nullable()();
 }
 
 @DriftDatabase(
@@ -100,7 +101,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -120,6 +121,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.createTable(subjectPhotos);
+      }
+      if (from == 5) {
+        await m.addColumn(subjectPhotos, subjectPhotos.name);
       }
     },
     beforeOpen: (details) async {
