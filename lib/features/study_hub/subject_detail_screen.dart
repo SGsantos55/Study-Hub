@@ -393,17 +393,31 @@ class _PhotosTab extends ConsumerWidget {
         const <SubjectPhoto>[];
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _capture(context, ref),
-        icon: const Icon(Icons.photo_camera_outlined),
-        label: const Text('Capture'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.small(
+            heroTag: 'import_photo',
+            tooltip: 'Import from phone',
+            onPressed: () => _import(context, ref),
+            child: const Icon(Icons.photo_library_outlined),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            heroTag: 'capture_photo',
+            onPressed: () => _capture(context, ref),
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: const Text('Capture'),
+          ),
+        ],
       ),
       body: photos.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
                 child: Text(
-                  'No photos yet. Capture the whiteboard to keep it here.',
+                  'No photos yet. Capture the whiteboard or import photos from your phone.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -441,6 +455,18 @@ class _PhotosTab extends ConsumerWidget {
               },
             ),
     );
+  }
+
+  Future<void> _import(BuildContext context, WidgetRef ref) async {
+    final picked = await ImagePicker().pickMultiImage();
+    if (picked.isEmpty) {
+      return;
+    }
+    final repository = ref.read(studyHubRepositoryProvider);
+    for (final image in picked) {
+      await repository.addPhoto(subjectId, sourcePath: image.path);
+    }
+    ref.invalidate(subjectPhotosProvider(subjectId));
   }
 
   Future<void> _capture(BuildContext context, WidgetRef ref) async {
