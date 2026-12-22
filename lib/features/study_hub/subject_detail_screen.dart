@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -35,7 +39,7 @@ class SubjectDetailScreen extends ConsumerWidget {
           );
         }
         return DefaultTabController(
-          length: 2,
+          length: 3,
           child: Scaffold(
             appBar: AppBar(
               title: Text(value.name),
@@ -53,6 +57,7 @@ class SubjectDetailScreen extends ConsumerWidget {
               bottom: const TabBar(
                 tabs: [
                   Tab(text: 'Resources'),
+                  Tab(text: 'Photos'),
                   Tab(text: 'Notes'),
                 ],
               ),
@@ -60,6 +65,7 @@ class SubjectDetailScreen extends ConsumerWidget {
             body: TabBarView(
               children: [
                 _ResourcesTab(subjectId: subjectId),
+                _PhotosTab(subjectId: subjectId),
                 _NotesTab(subjectId: subjectId),
               ],
             ),
@@ -370,6 +376,143 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PhotosTab extends ConsumerWidget {
+  const _PhotosTab({required this.subjectId});
+
+  final int subjectId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final photos =
+        ref.watch(subjectPhotosProvider(subjectId)).value ??
+        const <SubjectPhoto>[];
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _capture(context, ref),
+        icon: const Icon(Icons.photo_camera_outlined),
+        label: const Text('Capture'),
+      ),
+      body: photos.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text(
+                  'No photos yet. Capture the whiteboard to keep it here.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : GridView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+              ),
+              itemCount: photos.length,
+              itemBuilder: (context, index) {
+                final photo = photos[index];
+                return GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _PhotoViewerScreen(
+                        photo: photo,
+                        subjectId: subjectId,
+                      ),
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(
+                      File(photo.path),
+                      fit: BoxFit.cover,
+                      cacheWidth: 400,
+                      errorBuilder: (context, error, stack) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  Future<void> _capture(BuildContext context, WidgetRef ref) async {
+    final shot = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+      imageQuality: 92,
+    );
+    if (shot == null) {
+      return;
+    }
+    await ref
+        .read(studyHubRepositoryProvider)
+        .addPhoto(subjectId, sourcePath: shot.path);
+    ref.invalidate(subjectPhotosProvider(subjectId));
+  }
+}
+
+class _PhotoViewerScreen extends ConsumerWidget {
+  const _PhotoViewerScreen({required this.photo, required this.subjectId});
+
+  final SubjectPhoto photo;
+  final int subjectId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final taken = DateTime.tryParse(photo.takenAt);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          taken == null
+              ? 'Photo'
+              : '${taken.year}-${taken.month.toString().padLeft(2, '0')}-'
+                    '${taken.day.toString().padLeft(2, '0')} '
+                    '${taken.hour.toString().padLeft(2, '0')}:'
+                    '${taken.minute.toString().padLeft(2, '0')}',
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Delete photo',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Delete photo?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: const Text('Delete'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok != true) {
+                return;
+              }
+              await ref.read(studyHubRepositoryProvider).deletePhoto(photo);
+              ref.invalidate(subjectPhotosProvider(subjectId));
+              if (context.mounted) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+        ],
+      ),
+      body: InteractiveViewer(
+        maxScale: 6,
+        child: Center(child: Image.file(File(photo.path))),
       ),
     );
   }

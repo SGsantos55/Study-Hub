@@ -52,4 +52,19 @@ void main() {
     expect(await repo.linksFor(id), isEmpty);
     expect(File(file.path).existsSync(), isFalse);
   });
+
+  test(
+    'stores whiteboard photos per subject and removes them with it',
+    () async {
+      final id = await repo.createSubject('Physics');
+      final shot = File('${directory.path}/shot.jpg')..writeAsStringSync('img');
+      await repo.addPhoto(id, sourcePath: shot.path);
+      final photo = (await repo.photosFor(id)).single;
+      expect(File(photo.path).existsSync(), isTrue);
+
+      await repo.deleteSubject(id);
+      expect(await repo.photosFor(id), isEmpty);
+      expect(File(photo.path).existsSync(), isFalse);
+    },
+  );
 }

@@ -2393,6 +2393,307 @@ class SubjectFilesCompanion extends UpdateCompanion<SubjectFile> {
   }
 }
 
+class $SubjectPhotosTable extends SubjectPhotos
+    with TableInfo<$SubjectPhotosTable, SubjectPhoto> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubjectPhotosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _subjectIdMeta = const VerificationMeta(
+    'subjectId',
+  );
+  @override
+  late final GeneratedColumn<int> subjectId = GeneratedColumn<int>(
+    'subject_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES subjects (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _pathMeta = const VerificationMeta('path');
+  @override
+  late final GeneratedColumn<String> path = GeneratedColumn<String>(
+    'path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _takenAtMeta = const VerificationMeta(
+    'takenAt',
+  );
+  @override
+  late final GeneratedColumn<String> takenAt = GeneratedColumn<String>(
+    'taken_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, subjectId, path, takenAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subject_photos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubjectPhoto> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('subject_id')) {
+      context.handle(
+        _subjectIdMeta,
+        subjectId.isAcceptableOrUnknown(data['subject_id']!, _subjectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_subjectIdMeta);
+    }
+    if (data.containsKey('path')) {
+      context.handle(
+        _pathMeta,
+        path.isAcceptableOrUnknown(data['path']!, _pathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pathMeta);
+    }
+    if (data.containsKey('taken_at')) {
+      context.handle(
+        _takenAtMeta,
+        takenAt.isAcceptableOrUnknown(data['taken_at']!, _takenAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_takenAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SubjectPhoto map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubjectPhoto(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      subjectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}subject_id'],
+      )!,
+      path: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}path'],
+      )!,
+      takenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}taken_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SubjectPhotosTable createAlias(String alias) {
+    return $SubjectPhotosTable(attachedDatabase, alias);
+  }
+}
+
+class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
+  final int id;
+  final int subjectId;
+  final String path;
+  final String takenAt;
+  const SubjectPhoto({
+    required this.id,
+    required this.subjectId,
+    required this.path,
+    required this.takenAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['subject_id'] = Variable<int>(subjectId);
+    map['path'] = Variable<String>(path);
+    map['taken_at'] = Variable<String>(takenAt);
+    return map;
+  }
+
+  SubjectPhotosCompanion toCompanion(bool nullToAbsent) {
+    return SubjectPhotosCompanion(
+      id: Value(id),
+      subjectId: Value(subjectId),
+      path: Value(path),
+      takenAt: Value(takenAt),
+    );
+  }
+
+  factory SubjectPhoto.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubjectPhoto(
+      id: serializer.fromJson<int>(json['id']),
+      subjectId: serializer.fromJson<int>(json['subjectId']),
+      path: serializer.fromJson<String>(json['path']),
+      takenAt: serializer.fromJson<String>(json['takenAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'subjectId': serializer.toJson<int>(subjectId),
+      'path': serializer.toJson<String>(path),
+      'takenAt': serializer.toJson<String>(takenAt),
+    };
+  }
+
+  SubjectPhoto copyWith({
+    int? id,
+    int? subjectId,
+    String? path,
+    String? takenAt,
+  }) => SubjectPhoto(
+    id: id ?? this.id,
+    subjectId: subjectId ?? this.subjectId,
+    path: path ?? this.path,
+    takenAt: takenAt ?? this.takenAt,
+  );
+  SubjectPhoto copyWithCompanion(SubjectPhotosCompanion data) {
+    return SubjectPhoto(
+      id: data.id.present ? data.id.value : this.id,
+      subjectId: data.subjectId.present ? data.subjectId.value : this.subjectId,
+      path: data.path.present ? data.path.value : this.path,
+      takenAt: data.takenAt.present ? data.takenAt.value : this.takenAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubjectPhoto(')
+          ..write('id: $id, ')
+          ..write('subjectId: $subjectId, ')
+          ..write('path: $path, ')
+          ..write('takenAt: $takenAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, subjectId, path, takenAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubjectPhoto &&
+          other.id == this.id &&
+          other.subjectId == this.subjectId &&
+          other.path == this.path &&
+          other.takenAt == this.takenAt);
+}
+
+class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
+  final Value<int> id;
+  final Value<int> subjectId;
+  final Value<String> path;
+  final Value<String> takenAt;
+  const SubjectPhotosCompanion({
+    this.id = const Value.absent(),
+    this.subjectId = const Value.absent(),
+    this.path = const Value.absent(),
+    this.takenAt = const Value.absent(),
+  });
+  SubjectPhotosCompanion.insert({
+    this.id = const Value.absent(),
+    required int subjectId,
+    required String path,
+    required String takenAt,
+  }) : subjectId = Value(subjectId),
+       path = Value(path),
+       takenAt = Value(takenAt);
+  static Insertable<SubjectPhoto> custom({
+    Expression<int>? id,
+    Expression<int>? subjectId,
+    Expression<String>? path,
+    Expression<String>? takenAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (subjectId != null) 'subject_id': subjectId,
+      if (path != null) 'path': path,
+      if (takenAt != null) 'taken_at': takenAt,
+    });
+  }
+
+  SubjectPhotosCompanion copyWith({
+    Value<int>? id,
+    Value<int>? subjectId,
+    Value<String>? path,
+    Value<String>? takenAt,
+  }) {
+    return SubjectPhotosCompanion(
+      id: id ?? this.id,
+      subjectId: subjectId ?? this.subjectId,
+      path: path ?? this.path,
+      takenAt: takenAt ?? this.takenAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (subjectId.present) {
+      map['subject_id'] = Variable<int>(subjectId.value);
+    }
+    if (path.present) {
+      map['path'] = Variable<String>(path.value);
+    }
+    if (takenAt.present) {
+      map['taken_at'] = Variable<String>(takenAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubjectPhotosCompanion(')
+          ..write('id: $id, ')
+          ..write('subjectId: $subjectId, ')
+          ..write('path: $path, ')
+          ..write('takenAt: $takenAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2405,6 +2706,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SubjectsTable subjects = $SubjectsTable(this);
   late final $SubjectLinksTable subjectLinks = $SubjectLinksTable(this);
   late final $SubjectFilesTable subjectFiles = $SubjectFilesTable(this);
+  late final $SubjectPhotosTable subjectPhotos = $SubjectPhotosTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2417,6 +2719,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     subjects,
     subjectLinks,
     subjectFiles,
+    subjectPhotos,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -2440,6 +2743,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('subject_files', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'subjects',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('subject_photos', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -3577,6 +3887,24 @@ final class $$SubjectsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$SubjectPhotosTable, List<SubjectPhoto>>
+  _subjectPhotosRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.subjectPhotos,
+    aliasName: 'subjects__id__subject_photos__subject_id',
+  );
+
+  $$SubjectPhotosTableProcessedTableManager get subjectPhotosRefs {
+    final manager = $$SubjectPhotosTableTableManager(
+      $_db,
+      $_db.subjectPhotos,
+    ).filter((f) => f.subjectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_subjectPhotosRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$SubjectsTableFilterComposer
@@ -3644,6 +3972,31 @@ class $$SubjectsTableFilterComposer
           }) => $$SubjectFilesTableFilterComposer(
             $db: $db,
             $table: $db.subjectFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> subjectPhotosRefs(
+    Expression<bool> Function($$SubjectPhotosTableFilterComposer f) f,
+  ) {
+    final $$SubjectPhotosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.subjectPhotos,
+      getReferencedColumn: (t) => t.subjectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectPhotosTableFilterComposer(
+            $db: $db,
+            $table: $db.subjectPhotos,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3746,6 +4099,31 @@ class $$SubjectsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> subjectPhotosRefs<T extends Object>(
+    Expression<T> Function($$SubjectPhotosTableAnnotationComposer a) f,
+  ) {
+    final $$SubjectPhotosTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.subjectPhotos,
+      getReferencedColumn: (t) => t.subjectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectPhotosTableAnnotationComposer(
+            $db: $db,
+            $table: $db.subjectPhotos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SubjectsTableTableManager
@@ -3761,7 +4139,11 @@ class $$SubjectsTableTableManager
           $$SubjectsTableUpdateCompanionBuilder,
           (Subject, $$SubjectsTableReferences),
           Subject,
-          PrefetchHooks Function({bool subjectLinksRefs, bool subjectFilesRefs})
+          PrefetchHooks Function({
+            bool subjectLinksRefs,
+            bool subjectFilesRefs,
+            bool subjectPhotosRefs,
+          })
         > {
   $$SubjectsTableTableManager(_$AppDatabase db, $SubjectsTable table)
     : super(
@@ -3793,12 +4175,17 @@ class $$SubjectsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({subjectLinksRefs = false, subjectFilesRefs = false}) {
+              ({
+                subjectLinksRefs = false,
+                subjectFilesRefs = false,
+                subjectPhotosRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (subjectLinksRefs) db.subjectLinks,
                     if (subjectFilesRefs) db.subjectFiles,
+                    if (subjectPhotosRefs) db.subjectPhotos,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -3843,6 +4230,26 @@ class $$SubjectsTableTableManager
                           referencedColumn: 'subject_id',
                           typedResults: items,
                         ),
+                      if (subjectPhotosRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Subject,
+                          $SubjectsTable,
+                          SubjectPhoto,
+                          $SubjectPhotosTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SubjectsTableReferences
+                              ._subjectPhotosRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SubjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).subjectPhotosRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'subject_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -3863,7 +4270,11 @@ typedef $$SubjectsTableProcessedTableManager =
       $$SubjectsTableUpdateCompanionBuilder,
       (Subject, $$SubjectsTableReferences),
       Subject,
-      PrefetchHooks Function({bool subjectLinksRefs, bool subjectFilesRefs})
+      PrefetchHooks Function({
+        bool subjectLinksRefs,
+        bool subjectFilesRefs,
+        bool subjectPhotosRefs,
+      })
     >;
 typedef $$SubjectLinksTableCreateCompanionBuilder =
     SubjectLinksCompanion Function({
@@ -4445,6 +4856,300 @@ typedef $$SubjectFilesTableProcessedTableManager =
       SubjectFile,
       PrefetchHooks Function({bool subjectId})
     >;
+typedef $$SubjectPhotosTableCreateCompanionBuilder =
+    SubjectPhotosCompanion Function({
+      Value<int> id,
+      required int subjectId,
+      required String path,
+      required String takenAt,
+    });
+typedef $$SubjectPhotosTableUpdateCompanionBuilder =
+    SubjectPhotosCompanion Function({
+      Value<int> id,
+      Value<int> subjectId,
+      Value<String> path,
+      Value<String> takenAt,
+    });
+
+final class $$SubjectPhotosTableReferences
+    extends BaseReferences<_$AppDatabase, $SubjectPhotosTable, SubjectPhoto> {
+  $$SubjectPhotosTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SubjectsTable _subjectIdTable(_$AppDatabase db) =>
+      db.subjects.createAlias('subject_photos__subject_id__subjects__id');
+
+  $$SubjectsTableProcessedTableManager get subjectId {
+    final $_column = $_itemColumn<int>('subject_id')!;
+
+    final manager = $$SubjectsTableTableManager(
+      $_db,
+      $_db.subjects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_subjectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SubjectPhotosTableFilterComposer
+    extends Composer<_$AppDatabase, $SubjectPhotosTable> {
+  $$SubjectPhotosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get takenAt => $composableBuilder(
+    column: $table.takenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SubjectsTableFilterComposer get subjectId {
+    final $$SubjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subjectId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubjectPhotosTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubjectPhotosTable> {
+  $$SubjectPhotosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get takenAt => $composableBuilder(
+    column: $table.takenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SubjectsTableOrderingComposer get subjectId {
+    final $$SubjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subjectId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubjectPhotosTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubjectPhotosTable> {
+  $$SubjectPhotosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => column);
+
+  GeneratedColumn<String> get takenAt =>
+      $composableBuilder(column: $table.takenAt, builder: (column) => column);
+
+  $$SubjectsTableAnnotationComposer get subjectId {
+    final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subjectId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubjectPhotosTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubjectPhotosTable,
+          SubjectPhoto,
+          $$SubjectPhotosTableFilterComposer,
+          $$SubjectPhotosTableOrderingComposer,
+          $$SubjectPhotosTableAnnotationComposer,
+          $$SubjectPhotosTableCreateCompanionBuilder,
+          $$SubjectPhotosTableUpdateCompanionBuilder,
+          (SubjectPhoto, $$SubjectPhotosTableReferences),
+          SubjectPhoto,
+          PrefetchHooks Function({bool subjectId})
+        > {
+  $$SubjectPhotosTableTableManager(_$AppDatabase db, $SubjectPhotosTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubjectPhotosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubjectPhotosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SubjectPhotosTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> subjectId = const Value.absent(),
+                Value<String> path = const Value.absent(),
+                Value<String> takenAt = const Value.absent(),
+              }) => SubjectPhotosCompanion(
+                id: id,
+                subjectId: subjectId,
+                path: path,
+                takenAt: takenAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int subjectId,
+                required String path,
+                required String takenAt,
+              }) => SubjectPhotosCompanion.insert(
+                id: id,
+                subjectId: subjectId,
+                path: path,
+                takenAt: takenAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SubjectPhotosTable, SubjectPhoto>(table),
+                  $$SubjectPhotosTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({subjectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (subjectId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.subjectId,
+                        referencedTable: $$SubjectPhotosTableReferences
+                            ._subjectIdTable(db),
+                        referencedColumn: $$SubjectPhotosTableReferences
+                            ._subjectIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SubjectPhotosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubjectPhotosTable,
+      SubjectPhoto,
+      $$SubjectPhotosTableFilterComposer,
+      $$SubjectPhotosTableOrderingComposer,
+      $$SubjectPhotosTableAnnotationComposer,
+      $$SubjectPhotosTableCreateCompanionBuilder,
+      $$SubjectPhotosTableUpdateCompanionBuilder,
+      (SubjectPhoto, $$SubjectPhotosTableReferences),
+      SubjectPhoto,
+      PrefetchHooks Function({bool subjectId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4463,4 +5168,6 @@ class $AppDatabaseManager {
       $$SubjectLinksTableTableManager(_db, _db.subjectLinks);
   $$SubjectFilesTableTableManager get subjectFiles =>
       $$SubjectFilesTableTableManager(_db, _db.subjectFiles);
+  $$SubjectPhotosTableTableManager get subjectPhotos =>
+      $$SubjectPhotosTableTableManager(_db, _db.subjectPhotos);
 }

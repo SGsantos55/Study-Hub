@@ -74,6 +74,14 @@ class SubjectFiles extends Table {
   TextColumn get path => text()();
 }
 
+class SubjectPhotos extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get subjectId =>
+      integer().references(Subjects, #id, onDelete: KeyAction.cascade)();
+  TextColumn get path => text()();
+  TextColumn get takenAt => text()();
+}
+
 @DriftDatabase(
   tables: [
     RoutineEntries,
@@ -83,6 +91,7 @@ class SubjectFiles extends Table {
     Subjects,
     SubjectLinks,
     SubjectFiles,
+    SubjectPhotos,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -91,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -108,6 +117,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(subjects);
         await m.createTable(subjectLinks);
         await m.createTable(subjectFiles);
+      }
+      if (from < 5) {
+        await m.createTable(subjectPhotos);
       }
     },
     beforeOpen: (details) async {

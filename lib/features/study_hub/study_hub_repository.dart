@@ -60,12 +60,53 @@ class StudyHubRepository {
 
   Future<void> deleteSubject(int id) async {
     final files = await filesFor(id);
+    final photos = await photosFor(id);
     await (_database.delete(
       _database.subjects,
     )..where((t) => t.id.equals(id))).go();
     for (final file in files) {
       await _deleteFile(file.path);
     }
+    for (final photo in photos) {
+      await _deleteFile(photo.path);
+    }
+  }
+
+  Future<List<SubjectPhoto>> photosFor(int subjectId) {
+    return (_database.select(_database.subjectPhotos)
+          ..where((t) => t.subjectId.equals(subjectId))
+          ..orderBy([(t) => OrderingTerm.desc(t.id)]))
+        .get();
+  }
+
+  Future<void> addPhoto(int subjectId, {required String sourcePath}) async {
+    final base = await _directoryProvider();
+    final directory = Directory(p.join(base.path, 'subject_photos'));
+    await directory.create(recursive: true);
+    final now = DateTime.now();
+    final target = File(
+      p.join(
+        directory.path,
+        '${subjectId}_${now.microsecondsSinceEpoch}${p.extension(sourcePath)}',
+      ),
+    );
+    await File(sourcePath).copy(target.path);
+    await _database
+        .into(_database.subjectPhotos)
+        .insert(
+          SubjectPhotosCompanion.insert(
+            subjectId: subjectId,
+            path: target.path,
+            takenAt: now.toIso8601String(),
+          ),
+        );
+  }
+
+  Future<void> deletePhoto(SubjectPhoto photo) async {
+    await (_database.delete(
+      _database.subjectPhotos,
+    )..where((t) => t.id.equals(photo.id))).go();
+    await _deleteFile(photo.path);
   }
 
   Future<List<SubjectLink>> linksFor(int subjectId) {
@@ -180,4 +221,11 @@ final subjectFilesProvider = FutureProvider.family<List<SubjectFile>, int>((
   id,
 ) {
   return ref.watch(studyHubRepositoryProvider).filesFor(id);
+});
+
+final subjectPhotosProvider = FutureProvider.family<List<SubjectPhoto>, int>((
+  ref,
+  id,
+) {
+  return ref.watch(studyHubRepositoryProvider).photosFor(id);
 });
