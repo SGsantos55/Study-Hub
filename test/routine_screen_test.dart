@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_todo/app.dart';
+import 'package:mobile_todo/features/todos/todo_check.dart';
 import 'package:mobile_todo/data/database.dart';
 import 'package:mobile_todo/features/routine/routine_repository.dart';
 
@@ -81,7 +82,7 @@ void main() {
 
     expect(find.text('No routine yet.'), findsNothing);
     expect(find.byType(Image), findsOneWidget);
-    expect(find.byType(Checkbox), findsNothing);
+    expect(find.byType(TodoCheck), findsNothing);
     expect(find.text('Add todo'), findsNothing);
   });
 }

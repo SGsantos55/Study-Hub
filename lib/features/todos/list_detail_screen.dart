@@ -9,6 +9,7 @@ import '../lock/life_goals_gate.dart';
 import '../lock/unlocked_lists.dart';
 import 'day_selector.dart';
 import 'completion_popup.dart';
+import 'todo_check.dart';
 import 'todo_dialogs.dart';
 import 'todos_providers.dart';
 
@@ -157,14 +158,13 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
 
     return Card(
       clipBehavior: Clip.antiAlias,
+      color: isDone
+          ? Theme.of(context).colorScheme.primaryContainer
+                .withValues(alpha: 0.35)
+          : null,
       child: ListTile(
-        leading: Checkbox(value: isDone, onChanged: (_) => _toggleStatus(todo)),
-        title: Text(
-          todo.title,
-          style: isDone
-              ? const TextStyle(decoration: TextDecoration.lineThrough)
-              : null,
-        ),
+        leading: TodoCheck(done: isDone, onTap: () => _toggleStatus(todo)),
+        title: Text(todo.title, style: doneTitleStyle(context, isDone)),
         subtitle: subtitleParts.isEmpty ? null : Text(subtitleParts.join('\n')),
         trailing: PopupMenuButton<String>(
           onSelected: (value) {

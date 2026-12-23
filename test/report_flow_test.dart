@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_todo/app.dart';
+import 'package:mobile_todo/features/todos/todo_check.dart';
 import 'package:mobile_todo/data/database.dart';
 import 'package:mobile_todo/data/list_repository.dart';
 import 'package:mobile_todo/features/lock/life_goals_vault.dart';
@@ -66,7 +67,7 @@ void main() {
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Done'), findsNothing);
 
-    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.byType(TodoCheck).first);
     await tester.pumpAndSettle();
 
     expect(find.text('Report task'), findsOneWidget);
