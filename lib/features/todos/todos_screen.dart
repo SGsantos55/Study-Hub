@@ -11,6 +11,7 @@ import '../lock/life_goals_gate.dart';
 import '../lock/unlocked_lists.dart';
 import '../../utils/dates.dart';
 import 'day_selector.dart';
+import 'completion_popup.dart';
 import 'todo_dialogs.dart';
 import 'todos_providers.dart';
 
@@ -234,6 +235,17 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
     try {
       await ref.read(alertCoordinatorProvider).setStatus(todo.id, next);
       _refresh(todo);
+      if (next == TodoStatus.done && mounted) {
+        final undo = await showCompletionPopup(context, todo.title);
+        if (undo) {
+          await ref
+              .read(alertCoordinatorProvider)
+              .setStatus(todo.id, TodoStatus.open);
+          if (mounted) {
+            _refresh(todo);
+          }
+        }
+      }
     } on RepositoryException catch (error) {
       _showMessage(error.message);
     }
