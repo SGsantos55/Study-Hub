@@ -359,9 +359,11 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
       try {
         await _speechService.stop();
       } catch (_) {
-        _showSpeechMessage(
-          'Could not stop dictation. Check the microphone permission and try again.',
-        );
+        if (mounted) {
+          _showSpeechMessage(
+            'Could not stop dictation. Check the microphone permission and try again.',
+          );
+        }
       }
       if (mounted) {
         setState(() => _listening = false);
