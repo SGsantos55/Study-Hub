@@ -4,13 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+typedef NotesSpeechResult = void Function(String words, bool isFinal);
+
 abstract interface class NotesSpeechService {
   Future<bool> initialize({
     required ValueChanged<String> onStatus,
     required ValueChanged<String> onError,
   });
 
-  Future<void> listen({required ValueChanged<String> onResult});
+  Future<void> listen({required NotesSpeechResult onResult});
 
   Future<void> stop();
 
@@ -39,9 +41,10 @@ class PlatformNotesSpeechService implements NotesSpeechService {
   }
 
   @override
-  Future<void> listen({required ValueChanged<String> onResult}) {
+  Future<void> listen({required NotesSpeechResult onResult}) {
     return _speech.listen(
-      onResult: (result) => onResult(result.recognizedWords),
+      onResult: (result) =>
+          onResult(result.recognizedWords, result.finalResult),
       listenOptions: SpeechListenOptions(
         onDevice: true,
         listenMode: ListenMode.dictation,

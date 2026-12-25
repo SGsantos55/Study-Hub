@@ -303,6 +303,7 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
   bool _saving = false;
   bool _startingDictation = false;
   bool _listening = false;
+  bool _finishingDictation = false;
   String? _speechMessage;
 
   @override
@@ -327,7 +328,7 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
   @override
   void dispose() {
     _debounce?.cancel();
-    if (_listening) {
+    if (_listening || _finishingDictation) {
       unawaited(_speechService.cancel());
     }
     if (_dirty) {
@@ -356,17 +357,16 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
 
   Future<void> _toggleDictation() async {
     if (_listening) {
+      setState(() {
+        _listening = false;
+        _finishingDictation = true;
+      });
       try {
         await _speechService.stop();
       } catch (_) {
         if (mounted) {
-          _showSpeechMessage(
-            'Could not stop dictation. Check the microphone permission and try again.',
-          );
+          _showSpeechMessage('Could not stop dictation. Try again.');
         }
-      }
-      if (mounted) {
-        setState(() => _listening = false);
       }
       return;
     }
@@ -389,13 +389,14 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
       }
       if (!available) {
         _showSpeechMessage(
-          'Offline speech recognition is unavailable or microphone access was denied. Enable an Android speech service, install its offline language pack, and allow microphone access.',
+          'Offline dictation is unavailable. Check microphone permission and Android offline speech settings.',
         );
         return;
       }
       setState(() {
         _startingDictation = false;
         _listening = true;
+        _finishingDictation = false;
       });
       await _speechService.listen(onResult: _onSpeechResult);
     } on PlatformException catch (error) {
@@ -405,7 +406,7 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
     } catch (_) {
       if (mounted) {
         _showSpeechMessage(
-          'Could not start offline dictation. Check microphone access and your Android speech settings.',
+          'Could not start dictation. Check microphone access and Android speech settings.',
         );
       }
     } finally {
@@ -423,9 +424,20 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
       setState(() {
         _startingDictation = false;
         _listening = true;
+        _finishingDictation = false;
       });
-    } else if (status == 'notListening' || status == 'done') {
-      setState(() => _listening = false);
+    } else if (status == 'notListening' &&
+        (_listening || _finishingDictation)) {
+      setState(() {
+        _listening = false;
+        _finishingDictation = true;
+      });
+    } else if (status == 'done') {
+      setState(() {
+        _startingDictation = false;
+        _listening = false;
+        _finishingDictation = false;
+      });
     }
   }
 
@@ -438,27 +450,39 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
   String _speechErrorMessage(String error) {
     final message = error.toLowerCase();
     if (message.contains('permission') || message.contains('audio')) {
-      return 'Microphone access is needed to dictate. Allow it in Android app permissions.';
+      return 'Microphone permission is required. Allow it, then retry.';
+    }
+    if (message.contains('no_match') || message.contains('no match')) {
+      return 'No speech detected. Try again.';
     }
     if (message.contains('network') || message.contains('on-device')) {
-      return 'Offline speech recognition is unavailable. Install an offline language pack and try again.';
+      return 'Offline recognition is unavailable. Check the Android speech service and language pack.';
     }
-    return 'Dictation failed. Check microphone access and Android speech settings, then try again.';
+    return 'Dictation failed. Check microphone access and try again.';
   }
 
-  void _onSpeechResult(String words) {
+  void _onSpeechResult(String words, bool isFinal) {
     final base = _dictationBaseValue;
-    if (!mounted || base == null || words.trim().isEmpty) {
+    if (!mounted) {
       return;
     }
-    _controller.value = insertDictatedText(base, words);
-    _onChanged(_controller.text);
+    if (base != null && words.trim().isNotEmpty) {
+      _controller.value = insertDictatedText(base, words);
+      _onChanged(_controller.text);
+    }
+    if (isFinal) {
+      setState(() {
+        _listening = false;
+        _finishingDictation = false;
+      });
+    }
   }
 
   void _showSpeechMessage(String message) {
     setState(() {
       _startingDictation = false;
       _listening = false;
+      _finishingDictation = false;
       _speechMessage = message;
     });
   }
@@ -468,40 +492,167 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
     if (!_loaded) {
       return const Center(child: CircularProgressIndicator());
     }
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border.all(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          children: [
+            _DictationToolbar(
+              starting: _startingDictation,
+              listening: _listening,
+              finishing: _finishingDictation,
+              saving: _saving || _dirty,
+              onPressed: _toggleDictation,
+            ),
+            if (_speechMessage != null)
+              _SpeechErrorBanner(
+                message: _speechMessage!,
+                onDismiss: () => setState(() => _speechMessage = null),
+              ),
+            Divider(height: 1, color: colors.outlineVariant),
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                onChanged: _onChanged,
+                readOnly:
+                    _listening || _startingDictation || _finishingDictation,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                decoration: const InputDecoration(
+                  hintText: 'Write your notes here…',
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.fromLTRB(16, 14, 16, 16),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DictationToolbar extends StatelessWidget {
+  const _DictationToolbar({
+    required this.starting,
+    required this.listening,
+    required this.finishing,
+    required this.saving,
+    required this.onPressed,
+  });
+
+  final bool starting;
+  final bool listening;
+  final bool finishing;
+  final bool saving;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 360;
+        final busy = starting || finishing;
+        final actionLabel = starting
+            ? 'Starting dictation'
+            : finishing
+            ? 'Finishing dictation'
+            : listening
+            ? 'Stop dictation'
+            : 'Dictate note';
+        final actionIcon = busy
+            ? SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.primary,
+                ),
+              )
+            : Icon(listening ? Icons.stop_rounded : Icons.mic_rounded);
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(compact ? 12 : 16, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Notes',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (listening)
+                const _ListeningIndicator()
+              else
+                _SaveIndicator(saving: saving, compact: compact),
+              SizedBox(width: compact ? 4 : 8),
+              if (compact)
+                IconButton.filledTonal(
+                  onPressed: busy ? null : onPressed,
+                  tooltip: actionLabel,
+                  icon: actionIcon,
+                )
+              else if (busy)
+                FilledButton.tonalIcon(
+                  onPressed: null,
+                  icon: actionIcon,
+                  label: Text(starting ? 'Starting' : 'Finishing'),
+                )
+              else if (listening)
+                FilledButton.icon(
+                  onPressed: onPressed,
+                  icon: actionIcon,
+                  label: const Text('Stop'),
+                )
+              else
+                FilledButton.tonalIcon(
+                  onPressed: onPressed,
+                  icon: actionIcon,
+                  label: const Text('Dictate'),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ListeningIndicator extends StatelessWidget {
+  const _ListeningIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      label: 'Listening to speech',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _DictationControl(
-            starting: _startingDictation,
-            listening: _listening,
-            message: _speechMessage,
-            onPressed: _toggleDictation,
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              onChanged: _onChanged,
-              readOnly: _listening || _startingDictation,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              decoration: const InputDecoration(
-                hintText: 'Write anything. It saves automatically.',
-                contentPadding: EdgeInsets.all(16),
-              ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Icon(
+              Icons.circle,
+              key: const ValueKey('listening'),
+              size: 9,
+              color: colors.error,
             ),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                _saving || _dirty ? 'Saving…' : 'Saved',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ),
+          const SizedBox(width: 6),
+          Text(
+            'Listening',
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: colors.error, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -509,69 +660,77 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
   }
 }
 
-class _DictationControl extends StatelessWidget {
-  const _DictationControl({
-    required this.starting,
-    required this.listening,
-    required this.message,
-    required this.onPressed,
-  });
+class _SaveIndicator extends StatelessWidget {
+  const _SaveIndicator({required this.saving, required this.compact});
 
-  final bool starting;
-  final bool listening;
-  final String? message;
-  final VoidCallback onPressed;
+  final bool saving;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final activeColor = listening ? colors.errorContainer : colors.surface;
-    final description =
-        message ??
-        (listening
-            ? 'Speak now. Your words appear in the note.'
-            : 'Dictate into your note using on-device speech recognition.');
+    final icon = Icon(
+      saving ? Icons.sync_rounded : Icons.check_circle_outline_rounded,
+      size: 16,
+      color: saving ? colors.onSurfaceVariant : colors.primary,
+    );
+    if (compact) {
+      return Tooltip(
+        message: saving ? 'Saving notes' : 'Notes saved',
+        child: icon,
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        icon,
+        const SizedBox(width: 4),
+        Text(
+          saving ? 'Saving' : 'Saved',
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ],
+    );
+  }
+}
 
-    return Card(
-      color: activeColor,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+class _SpeechErrorBanner extends StatelessWidget {
+  const _SpeechErrorBanner({required this.message, required this.onDismiss});
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.only(left: 10, top: 6, bottom: 6, right: 4),
         child: Row(
           children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: Icon(
-                listening ? Icons.graphic_eq_rounded : Icons.mic_none_rounded,
-                key: ValueKey(listening),
-                color: listening ? colors.error : colors.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    listening
-                        ? 'Listening'
-                        : starting
-                        ? 'Starting dictation'
-                        : 'Voice dictation',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    description,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
+            Icon(
+              Icons.info_outline_rounded,
+              size: 18,
+              color: colors.onErrorContainer,
             ),
             const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: starting ? null : onPressed,
-              icon: Icon(listening ? Icons.stop_rounded : Icons.mic_rounded),
-              label: Text(listening ? 'Stop' : 'Dictate'),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colors.onErrorContainer),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Dismiss message',
+              visualDensity: VisualDensity.compact,
+              onPressed: onDismiss,
+              icon: const Icon(Icons.close_rounded, size: 18),
             ),
           ],
         ),

@@ -35,6 +35,11 @@ void main() {
   testWidgets('dictation inserts recognized text and autosaves the note', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     final subjectId = await StudyHubRepository(database).createSubject('Math');
     final speech = _FakeNotesSpeechService();
@@ -54,11 +59,13 @@ void main() {
 
     final notesField = find.byType(TextField).last;
     await tester.enterText(notesField, 'Read notes');
-    await tester.tap(find.text('Dictate'));
+    await tester.tap(find.byTooltip('Dictate note'));
     await tester.pumpAndSettle();
 
     expect(speech.listening, isTrue);
-    speech.onResult?.call('review chapter');
+    expect(find.text('Listening'), findsOneWidget);
+    expect(find.byTooltip('Stop dictation'), findsOneWidget);
+    speech.onResult?.call('review chapter', false);
     await tester.pump();
     expect(
       tester.widget<TextField>(notesField).controller!.text,
@@ -72,12 +79,27 @@ void main() {
       'Read notes review chapter ',
     );
 
-    await tester.tap(find.text('Stop'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Stop dictation'));
+    await tester.pump();
+    expect(find.byTooltip('Finishing dictation'), findsOneWidget);
+    speech.onResult?.call('review chapter', true);
+    await tester.pump();
+    expect(find.byTooltip('Finishing dictation'), findsNothing);
+
     speech.available = false;
-    await tester.tap(find.text('Dictate'));
+    await tester.tap(find.byTooltip('Dictate note'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('microphone access was denied'), findsOneWidget);
+    expect(
+      find.textContaining('Offline dictation is unavailable'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Dismiss message'));
+    await tester.pump();
+    expect(
+      find.textContaining('Offline dictation is unavailable'),
+      findsNothing,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await database.close();
@@ -85,7 +107,7 @@ void main() {
 }
 
 class _FakeNotesSpeechService implements NotesSpeechService {
-  ValueChanged<String>? onResult;
+  NotesSpeechResult? onResult;
   bool listening = false;
   bool available = true;
 
@@ -96,7 +118,7 @@ class _FakeNotesSpeechService implements NotesSpeechService {
   }) async => available;
 
   @override
-  Future<void> listen({required ValueChanged<String> onResult}) async {
+  Future<void> listen({required NotesSpeechResult onResult}) async {
     this.onResult = onResult;
     listening = true;
   }
