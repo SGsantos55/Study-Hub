@@ -50,6 +50,7 @@ dependencies:
   cryptography_flutter: ^2.3.4
   url_launcher: ^6.3.3
   image_picker: ^1.2.4
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:

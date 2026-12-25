@@ -9,7 +9,7 @@ An offline-first Android app that keeps your **todos**, **class routine** and **
 - **Deadline alerts** – an open todo with a deadline raises a notification that stays pending until you mark it read, even if the deadline passed while the app was closed.
 - **Optional list password** – when creating a list, switch on *Protect with password*. The list's todos are encrypted on the device (AES-GCM, key derived with PBKDF2) and stay hidden everywhere – the list, the report and alerts – until you unlock it.
 - **Routine** – keep one PDF or image of your timetable. View it with pinch-to-zoom, replace it or delete it. It works offline.
-- **Study Hub** – create a subject, then add web links, attach PDFs (syllabus, notes) and write notes in an autosaving notepad.
+- **Study Hub** – create a subject, then add web links, attach PDFs (syllabus, notes), write notes in an autosaving notepad, and dictate notes with on-device speech recognition.
 
 ## Install on your phone
 
@@ -69,16 +69,16 @@ flutter test
 
 - **Todos tab** – open *Lists*, tap **+** to create a list (optionally protect it with a password), then open it and add todos. The calendar icon opens the daily report.
 - **Routine tab** – tap *Import image or PDF* and pick your timetable.
-- **Study Hub tab** – tap **New subject**, open it, then use *Resources* for links and PDFs and *Notes* for your notepad.
+- **Study Hub tab** – tap **New subject**, open it, then use *Resources* for links and PDFs and *Notes* for your notepad. Tap **Dictate** to insert speech at the cursor; allow microphone access and install an offline speech language pack on Android.
 - **Notifications** – allow notifications the first time you save a todo with a deadline. Open an alert from the notification and mark it read to clear it.
 
 ## Privacy
 
-All data lives in a local SQLite database and the app's private storage. Nothing is uploaded. Uninstalling the app removes its data, and there is no backup or export yet. Forgetting a list's password means its todos cannot be recovered.
+All data lives in a local SQLite database and the app's private storage. Dictation requests on-device recognition and does not store audio; availability depends on the Android speech service and its offline language pack. Nothing is uploaded by the app. Uninstalling the app removes its data, and there is no backup or export yet. Forgetting a list's password means its todos cannot be recovered.
 
 ## Tech
 
-Flutter, Riverpod, go_router, Drift (SQLite), `cryptography` / `cryptography_flutter`, `flutter_local_notifications`, `pdfx`, `file_picker`, `url_launcher`.
+Flutter, Riverpod, go_router, Drift (SQLite), `cryptography` / `cryptography_flutter`, `flutter_local_notifications`, `pdfx`, `file_picker`, `url_launcher`, `speech_to_text`.
 
 ## Coming soon
 

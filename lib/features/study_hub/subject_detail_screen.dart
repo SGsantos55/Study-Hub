@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -15,6 +16,7 @@ import '../../data/database.dart';
 import '../../data/repository_exception.dart';
 import 'study_hub_repository.dart';
 import 'study_hub_screen.dart';
+import 'notes_speech.dart';
 
 class SubjectDetailScreen extends ConsumerWidget {
   const SubjectDetailScreen({super.key, required this.subjectId});
@@ -293,15 +295,21 @@ class _NotesTab extends ConsumerStatefulWidget {
 class _NotesTabState extends ConsumerState<_NotesTab> {
   final TextEditingController _controller = TextEditingController();
   late final StudyHubRepository _repository;
+  late final NotesSpeechService _speechService;
   Timer? _debounce;
+  TextEditingValue? _dictationBaseValue;
   bool _loaded = false;
   bool _dirty = false;
   bool _saving = false;
+  bool _startingDictation = false;
+  bool _listening = false;
+  String? _speechMessage;
 
   @override
   void initState() {
     super.initState();
     _repository = ref.read(studyHubRepositoryProvider);
+    _speechService = ref.read(notesSpeechServiceProvider);
     _load();
   }
 
@@ -319,6 +327,9 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
   @override
   void dispose() {
     _debounce?.cancel();
+    if (_listening) {
+      unawaited(_speechService.cancel());
+    }
     if (_dirty) {
       unawaited(_repository.saveNotes(widget.subjectId, _controller.text));
     }
@@ -343,6 +354,113 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
     }
   }
 
+  Future<void> _toggleDictation() async {
+    if (_listening) {
+      try {
+        await _speechService.stop();
+      } catch (_) {
+        _showSpeechMessage(
+          'Could not stop dictation. Check the microphone permission and try again.',
+        );
+      }
+      if (mounted) {
+        setState(() => _listening = false);
+      }
+      return;
+    }
+    if (_startingDictation) {
+      return;
+    }
+
+    setState(() {
+      _startingDictation = true;
+      _speechMessage = null;
+      _dictationBaseValue = _controller.value;
+    });
+    try {
+      final available = await _speechService.initialize(
+        onStatus: _onSpeechStatus,
+        onError: _onSpeechError,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (!available) {
+        _showSpeechMessage(
+          'Offline speech recognition is unavailable or microphone access was denied. Enable an Android speech service, install its offline language pack, and allow microphone access.',
+        );
+        return;
+      }
+      setState(() {
+        _startingDictation = false;
+        _listening = true;
+      });
+      await _speechService.listen(onResult: _onSpeechResult);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showSpeechMessage(_speechErrorMessage(error.message ?? error.code));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSpeechMessage(
+          'Could not start offline dictation. Check microphone access and your Android speech settings.',
+        );
+      }
+    } finally {
+      if (mounted && _startingDictation) {
+        setState(() => _startingDictation = false);
+      }
+    }
+  }
+
+  void _onSpeechStatus(String status) {
+    if (!mounted) {
+      return;
+    }
+    if (status == 'listening') {
+      setState(() {
+        _startingDictation = false;
+        _listening = true;
+      });
+    } else if (status == 'notListening' || status == 'done') {
+      setState(() => _listening = false);
+    }
+  }
+
+  void _onSpeechError(String error) {
+    if (mounted) {
+      _showSpeechMessage(_speechErrorMessage(error));
+    }
+  }
+
+  String _speechErrorMessage(String error) {
+    final message = error.toLowerCase();
+    if (message.contains('permission') || message.contains('audio')) {
+      return 'Microphone access is needed to dictate. Allow it in Android app permissions.';
+    }
+    if (message.contains('network') || message.contains('on-device')) {
+      return 'Offline speech recognition is unavailable. Install an offline language pack and try again.';
+    }
+    return 'Dictation failed. Check microphone access and Android speech settings, then try again.';
+  }
+
+  void _onSpeechResult(String words) {
+    final base = _dictationBaseValue;
+    if (!mounted || base == null || words.trim().isEmpty) {
+      return;
+    }
+    _controller.value = insertDictatedText(base, words);
+    _onChanged(_controller.text);
+  }
+
+  void _showSpeechMessage(String message) {
+    setState(() {
+      _startingDictation = false;
+      _listening = false;
+      _speechMessage = message;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_loaded) {
@@ -352,10 +470,18 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
         children: [
+          _DictationControl(
+            starting: _startingDictation,
+            listening: _listening,
+            message: _speechMessage,
+            onPressed: _toggleDictation,
+          ),
+          const SizedBox(height: 10),
           Expanded(
             child: TextField(
               controller: _controller,
               onChanged: _onChanged,
+              readOnly: _listening || _startingDictation,
               maxLines: null,
               expands: true,
               textAlignVertical: TextAlignVertical.top,
@@ -376,6 +502,77 @@ class _NotesTabState extends ConsumerState<_NotesTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DictationControl extends StatelessWidget {
+  const _DictationControl({
+    required this.starting,
+    required this.listening,
+    required this.message,
+    required this.onPressed,
+  });
+
+  final bool starting;
+  final bool listening;
+  final String? message;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final activeColor = listening ? colors.errorContainer : colors.surface;
+    final description =
+        message ??
+        (listening
+            ? 'Speak now. Your words appear in the note.'
+            : 'Dictate into your note using on-device speech recognition.');
+
+    return Card(
+      color: activeColor,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: Icon(
+                listening ? Icons.graphic_eq_rounded : Icons.mic_none_rounded,
+                key: ValueKey(listening),
+                color: listening ? colors.error : colors.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    listening
+                        ? 'Listening'
+                        : starting
+                        ? 'Starting dictation'
+                        : 'Voice dictation',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    description,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: starting ? null : onPressed,
+              icon: Icon(listening ? Icons.stop_rounded : Icons.mic_rounded),
+              label: Text(listening ? 'Stop' : 'Dictate'),
+            ),
+          ],
+        ),
       ),
     );
   }
