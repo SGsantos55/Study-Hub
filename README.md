@@ -74,7 +74,7 @@ flutter test
 
 ## Privacy
 
-All data lives in a local SQLite database and the app's private storage. Dictation requests on-device recognition and does not store audio; availability depends on the Android speech service and its offline language pack. Nothing is uploaded by the app. Uninstalling the app removes its data, and there is no backup or export yet. Forgetting a list's password means its todos cannot be recovered; the app warns about this when you set one.
+All data lives in a local SQLite database and the app's private storage. Dictation requests on-device recognition and does not store audio; availability depends on the Android speech service and its offline language pack. Nothing is uploaded by the app. Uninstalling the app removes its data, and there is no backup or export yet. Forgetting a list's password means its todos cannot be recovered; the app warns about this when you set one. If you forget it, you can erase the list (after confirming with your phone's screen lock) and set a new password, but the old todos are gone.
 
 ## Tech
 

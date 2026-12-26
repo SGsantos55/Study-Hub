@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/repository_exception.dart';
+import '../alerts/alert_providers.dart';
+import 'device_auth.dart';
 import 'life_goals_vault.dart';
 import 'unlocked_lists.dart';
 
@@ -38,13 +40,18 @@ Future<bool> ensureListUnlocked(
         ) ??
         false;
   }
-  return await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => _UnlockDialog(list: list),
-      ) ??
-      false;
+  final result = await showDialog<_UnlockResult>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => _UnlockDialog(list: list),
+  );
+  if (result == _UnlockResult.reset && context.mounted) {
+    return ensureListUnlocked(context, ref, list);
+  }
+  return result == _UnlockResult.unlocked;
 }
+
+enum _UnlockResult { unlocked, cancelled, reset }
 
 Future<bool> showChangePasswordDialog(
   BuildContext context,
@@ -240,7 +247,7 @@ class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
         return;
       }
       if (unlocked) {
-        Navigator.of(context).pop(true);
+        Navigator.of(context).pop(_UnlockResult.unlocked);
         return;
       }
       final left = await ref
@@ -268,6 +275,58 @@ class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
           _error = 'Could not unlock the list.';
           _busy = false;
         });
+      }
+    }
+  }
+
+  Future<void> _erase() async {
+    final result = await ref
+        .read(deviceAuthenticatorProvider)
+        .authenticate('Confirm it is you to erase this list');
+    if (!mounted) {
+      return;
+    }
+    if (result != DeviceAuthResult.success) {
+      setState(() {
+        _error = result == DeviceAuthResult.unavailable
+            ? 'Set a screen lock on this phone to erase a list.'
+            : 'Phone verification failed. Nothing was erased.';
+      });
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Erase ${widget.list.title}?'),
+        content: const Text(
+          'This permanently deletes every todo in this list. The old '
+          'todos cannot be recovered. You will then set a new password.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Erase and reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      await ref
+          .read(alertCoordinatorProvider)
+          .resetForgottenList(widget.list.id);
+      if (mounted) {
+        Navigator.of(context).pop(_UnlockResult.reset);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not erase the list.');
       }
     }
   }
@@ -318,15 +377,26 @@ class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
             if (_showForgot)
               Text(
                 'Passwords cannot be recovered. This list is encrypted on '
-                'this device, and there is no reset, account, or backup.',
+                'this device, and there is no account or backup. You can '
+                'only erase the list and start over with a new password.',
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if (_showForgot)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _busy ? null : _erase,
+                  child: const Text('Erase list and set new password'),
+                ),
               ),
           ],
         ),
       ),
       actions: [
         TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          onPressed: _busy
+              ? null
+              : () => Navigator.of(context).pop(_UnlockResult.cancelled),
           child: const Text('Cancel'),
         ),
         FilledButton(

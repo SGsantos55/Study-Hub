@@ -1,14 +1,32 @@
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_todo/app.dart';
 import 'package:mobile_todo/data/database.dart';
+import 'package:mobile_todo/features/lock/device_auth.dart';
 
-Future<void> pumpApp(WidgetTester tester, AppDatabase db) async {
+class _FakeAuth implements DeviceAuthenticator {
+  _FakeAuth(this.result);
+
+  final DeviceAuthResult result;
+
+  @override
+  Future<DeviceAuthResult> authenticate(String reason) async => result;
+}
+
+Future<void> pumpApp(
+  WidgetTester tester,
+  AppDatabase db, {
+  DeviceAuthResult auth = DeviceAuthResult.success,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        deviceAuthenticatorProvider.overrideWithValue(_FakeAuth(auth)),
+      ],
       child: const MobileTodoApp(),
     ),
   );
@@ -183,4 +201,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add todo'), findsOneWidget);
   });
+
+  for (final auth in [DeviceAuthResult.failed, DeviceAuthResult.success]) {
+    testWidgets('forgot password erase with phone auth ${auth.name}', (
+      tester,
+    ) async {
+      final id = await db
+          .into(db.todoLists)
+          .insert(
+            TodoListsCompanion.insert(
+              title: 'Secret',
+              isProtected: const Value(true),
+              passwordSalt: const Value('AAAA'),
+              passwordHash: const Value('AAAA'),
+            ),
+          );
+      await db
+          .into(db.todos)
+          .insert(
+            TodosCompanion.insert(
+              listId: id,
+              title: 'cipher',
+              day: '2026-12-01',
+              status: TodoStatus.open,
+              alertStatus: AlertStatus.none,
+            ),
+          );
+      await pumpApp(tester, db, auth: auth);
+      await openLists(tester);
+      await tester.tap(find.text('Secret'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erase list and set new password'));
+      await tester.pumpAndSettle();
+
+      if (auth == DeviceAuthResult.failed) {
+        expect(find.textContaining('Nothing was erased'), findsOneWidget);
+        expect(await db.select(db.todos).get(), hasLength(1));
+        return;
+      }
+      await tester.tap(find.text('Erase and reset'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set a password for Secret'), findsOneWidget);
+      expect(await db.select(db.todos).get(), isEmpty);
+      final list = await (db.select(
+        db.todoLists,
+      )..where((t) => t.id.equals(id))).getSingle();
+      expect(list.passwordHash, isNull);
+    });
+  }
 }

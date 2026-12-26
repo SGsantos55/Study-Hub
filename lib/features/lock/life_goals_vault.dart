@@ -353,6 +353,36 @@ class LifeGoalsVault {
     return ids;
   }
 
+  /// Erases a list whose password is lost. Its todos cannot be decrypted, so
+  /// they are deleted and the list is left protected with no password set.
+  Future<List<int>> resetForgottenList(int listId) async {
+    await _requireProtectedList(listId);
+    final idColumn = _database.todos.id;
+    final rows =
+        await (_database.selectOnly(_database.todos)
+              ..addColumns([idColumn])
+              ..where(_database.todos.listId.equals(listId)))
+            .get();
+    final ids = [for (final row in rows) row.read(idColumn)!];
+    await _database.transaction(() async {
+      await (_database.delete(
+        _database.todos,
+      )..where((t) => t.listId.equals(listId))).go();
+      await (_database.update(
+        _database.todoLists,
+      )..where((t) => t.id.equals(listId))).write(
+        const TodoListsCompanion(
+          passwordSalt: Value(null),
+          passwordHash: Value(null),
+          failedAttempts: Value(0),
+          lockedUntil: Value(null),
+        ),
+      );
+    });
+    lock();
+    return ids;
+  }
+
   Future<Todo> _requireEditableTodo(int id) async {
     final todo = await (_database.select(
       _database.todos,

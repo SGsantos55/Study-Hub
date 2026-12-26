@@ -132,6 +132,14 @@ class AlertCoordinator {
     onAlertsChanged();
   }
 
+  Future<void> resetForgottenList(int listId) async {
+    final ids = await _vault.resetForgottenList(listId);
+    for (final id in ids) {
+      await notifier.cancel(id);
+    }
+    onAlertsChanged();
+  }
+
   Future<void> markRead(int todoId) async {
     final target = await _requireTarget(todoId);
     if (target.isProtected) {
