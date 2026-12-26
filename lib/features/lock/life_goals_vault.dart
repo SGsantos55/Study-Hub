@@ -8,10 +8,28 @@ import '../../data/database.dart';
 import '../../data/repository_exception.dart';
 import '../../utils/dates.dart';
 
+class LockedOutException extends RepositoryException {
+  LockedOutException(this.remaining)
+    : super('Too many wrong attempts. Try again later.');
+
+  final Duration remaining;
+}
+
 class LifeGoalsVault {
-  LifeGoalsVault(this._database);
+  LifeGoalsVault(this._database, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  static const lockoutThreshold = 4;
+  static const _maxDelay = Duration(hours: 1);
+  static const _delays = [
+    Duration(seconds: 30),
+    Duration(minutes: 1),
+    Duration(minutes: 5),
+    Duration(minutes: 15),
+  ];
 
   final AppDatabase _database;
+  final DateTime Function() _clock;
   final AesGcm _cipher = AesGcm.with256bits();
   final Pbkdf2 _kdf = Pbkdf2.hmacSha256(iterations: 600000, bits: 256);
 
@@ -49,20 +67,85 @@ class LifeGoalsVault {
   }
 
   Future<bool> unlock(int listId, String password) async {
-    final list = await _requireProtectedList(listId);
-    final salt = _decode(list.passwordSalt);
-    final hash = _decode(list.passwordHash);
-    if (salt == null || hash == null) {
-      return false;
-    }
-    final key = await _derive(password, salt);
-    final derived = await _hashOf(key);
-    if (!_constantTimeEquals(derived, hash)) {
+    final key = await _verify(listId, password);
+    if (key == null) {
       return false;
     }
     _key = key;
     _unlockedListId = listId;
     return true;
+  }
+
+  /// Wrong attempts before the next lockout, or null when already locked.
+  Future<int?> attemptsBeforeLockout(int listId) async {
+    final list = await _requireList(listId);
+    if (_remaining(list) != null) {
+      return null;
+    }
+    return (lockoutThreshold - list.failedAttempts).clamp(0, lockoutThreshold);
+  }
+
+  Future<Duration?> lockoutRemaining(int listId) async {
+    return _remaining(await _requireList(listId));
+  }
+
+  Duration? _remaining(TodoList list) {
+    final until = list.lockedUntil;
+    if (until == null) {
+      return null;
+    }
+    final left = DateTime.fromMillisecondsSinceEpoch(until)
+        .difference(_clock());
+    if (left <= Duration.zero) {
+      return null;
+    }
+    // A clock set far back must not extend the wait beyond the maximum.
+    return left > _maxDelay ? _maxDelay : left;
+  }
+
+  Future<SecretKey?> _verify(int listId, String password) async {
+    final list = await _requireProtectedList(listId);
+    final left = _remaining(list);
+    if (left != null) {
+      throw LockedOutException(left);
+    }
+    final salt = _decode(list.passwordSalt);
+    final hash = _decode(list.passwordHash);
+    if (salt == null || hash == null) {
+      return null;
+    }
+    final key = await _derive(password, salt);
+    if (_constantTimeEquals(await _hashOf(key), hash)) {
+      if (list.failedAttempts != 0 || list.lockedUntil != null) {
+        await _writeAttempts(listId, 0, null);
+      }
+      return key;
+    }
+    final failed = list.failedAttempts + 1;
+    int? until;
+    if (failed >= lockoutThreshold) {
+      final index = failed - lockoutThreshold;
+      final delay = index < _delays.length ? _delays[index] : _maxDelay;
+      until = _clock().add(delay).millisecondsSinceEpoch;
+    }
+    await _writeAttempts(listId, failed, until);
+    if (until != null) {
+      throw LockedOutException(
+        DateTime.fromMillisecondsSinceEpoch(until).difference(_clock()),
+      );
+    }
+    return null;
+  }
+
+  Future<void> _writeAttempts(int listId, int failed, int? until) async {
+    await (_database.update(
+      _database.todoLists,
+    )..where((t) => t.id.equals(listId))).write(
+      TodoListsCompanion(
+        failedAttempts: Value(failed),
+        lockedUntil: Value(until),
+      ),
+    );
   }
 
   Future<void> changePassword(
@@ -71,14 +154,13 @@ class LifeGoalsVault {
     required String next,
   }) async {
     final list = await _requireProtectedList(listId);
-    final salt = _decode(list.passwordSalt);
-    final hash = _decode(list.passwordHash);
-    if (salt == null || hash == null) {
+    if (_decode(list.passwordSalt) == null ||
+        _decode(list.passwordHash) == null) {
       throw const RepositoryException('This list has no password yet.');
     }
     _requirePassword(next);
-    final oldKey = await _derive(current, salt);
-    if (!_constantTimeEquals(await _hashOf(oldKey), hash)) {
+    final oldKey = await _verify(listId, current);
+    if (oldKey == null) {
       throw const RepositoryException('The current password is incorrect.');
     }
 

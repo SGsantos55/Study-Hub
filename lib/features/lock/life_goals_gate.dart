@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -124,7 +126,8 @@ class _SetPasswordDialogState extends ConsumerState<_SetPasswordDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Text(
-            'This list stays private on this device. There is no recovery.',
+            'If you forget this password, the todos in this list cannot be '
+            'recovered.',
           ),
           const SizedBox(height: 12),
           TextField(
@@ -169,13 +172,54 @@ class _UnlockDialog extends ConsumerStatefulWidget {
 
 class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
   final _password = TextEditingController();
+  Timer? _ticker;
   String? _error;
   bool _busy = false;
+  bool _showForgot = false;
+  Duration? _lockedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLockout();
+  }
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadLockout() async {
+    try {
+      final left = await ref
+          .read(lifeGoalsVaultProvider)
+          .lockoutRemaining(widget.list.id);
+      if (mounted && left != null) {
+        _startLockout(left);
+      }
+    } on RepositoryException {
+      // The unlock attempt reports the problem.
+    }
+  }
+
+  void _startLockout(Duration remaining) {
+    _ticker?.cancel();
+    setState(() {
+      _lockedFor = remaining;
+      _error = null;
+      _busy = false;
+    });
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      final next = (_lockedFor ?? Duration.zero) - const Duration(seconds: 1);
+      if (next <= Duration.zero) {
+        _ticker?.cancel();
+        setState(() => _lockedFor = null);
+      } else {
+        setState(() => _lockedFor = next);
+      }
+    });
   }
 
   Future<void> _unlock() async {
@@ -197,11 +241,26 @@ class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
       }
       if (unlocked) {
         Navigator.of(context).pop(true);
-      } else {
-        setState(() {
-          _error = 'Incorrect password.';
-          _busy = false;
-        });
+        return;
+      }
+      final left = await ref
+          .read(lifeGoalsVaultProvider)
+          .attemptsBeforeLockout(widget.list.id);
+      if (!mounted) {
+        return;
+      }
+      _password.clear();
+      setState(() {
+        _error = left == null
+            ? 'Incorrect password.'
+            : 'Incorrect password. $left ${left == 1 ? 'try' : 'tries'} '
+                  'left before a delay.';
+        _busy = false;
+      });
+    } on LockedOutException catch (error) {
+      if (mounted) {
+        _password.clear();
+        _startLockout(error.remaining);
       }
     } catch (_) {
       if (mounted) {
@@ -213,16 +272,57 @@ class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
     }
   }
 
+  String _format(Duration value) {
+    final total = value.inSeconds + (value.inMilliseconds % 1000 > 0 ? 1 : 0);
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final locked = _lockedFor;
+    final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
       title: Text('Unlock ${widget.list.title}'),
-      content: TextField(
-        controller: _password,
-        autofocus: true,
-        obscureText: true,
-        decoration: InputDecoration(labelText: 'Password', errorText: _error),
-        onSubmitted: (_) => _busy ? null : _unlock(),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _password,
+              autofocus: true,
+              obscureText: true,
+              enabled: locked == null,
+              decoration: InputDecoration(
+                labelText: 'Password',
+                errorText: _error,
+              ),
+              onSubmitted: (_) => _busy || locked != null ? null : _unlock(),
+            ),
+            if (locked != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Too many wrong attempts. Try again in ${_format(locked)}.',
+                style: TextStyle(color: scheme.error),
+              ),
+            ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => _showForgot = !_showForgot),
+                child: const Text('Forgot password?'),
+              ),
+            ),
+            if (_showForgot)
+              Text(
+                'Passwords cannot be recovered. This list is encrypted on '
+                'this device, and there is no reset, account, or backup.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -230,7 +330,7 @@ class _UnlockDialogState extends ConsumerState<_UnlockDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _busy ? null : _unlock,
+          onPressed: _busy || locked != null ? null : _unlock,
           child: Text(_busy ? 'Working...' : 'Unlock'),
         ),
       ],
@@ -287,6 +387,16 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
       if (mounted) {
         Navigator.of(context).pop(true);
       }
+    } on LockedOutException catch (error) {
+      if (mounted) {
+        final minutes = (error.remaining.inSeconds / 60).ceil();
+        setState(() {
+          _error =
+              'Too many wrong attempts. Try again in about '
+              '$minutes min.';
+          _busy = false;
+        });
+      }
     } on RepositoryException catch (error) {
       if (mounted) {
         setState(() {
@@ -312,6 +422,11 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const Text(
+              'If you forget the new password, the todos in this list cannot '
+              'be recovered.',
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _current,
               autofocus: true,

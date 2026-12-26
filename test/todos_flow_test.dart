@@ -169,7 +169,14 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'wrong');
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
-    expect(find.text('Incorrect password.'), findsOneWidget);
+    expect(
+      find.text('Incorrect password. 3 tries left before a delay.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('cannot be recovered'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'secret');
     await tester.tap(find.text('Unlock'));

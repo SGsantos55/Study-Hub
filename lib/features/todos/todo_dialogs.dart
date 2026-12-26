@@ -100,6 +100,14 @@ class _NewListDialogState extends State<_NewListDialog> {
               }),
             ),
             if (_protect) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'If you forget this password, the todos in this list '
+                  'cannot be recovered.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
               TextField(
                 controller: _password,
                 obscureText: true,

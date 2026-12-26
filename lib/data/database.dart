@@ -37,6 +37,8 @@ class TodoLists extends Table {
   BoolColumn get isProtected => boolean().withDefault(const Constant(false))();
   TextColumn get passwordSalt => text().nullable()();
   TextColumn get passwordHash => text().nullable()();
+  IntColumn get failedAttempts => integer().withDefault(const Constant(0))();
+  IntColumn get lockedUntil => integer().nullable()();
 }
 
 class Todos extends Table {
@@ -101,7 +103,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -124,6 +126,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from == 5) {
         await m.addColumn(subjectPhotos, subjectPhotos.name);
+      }
+      if (from < 7) {
+        await m.addColumn(todoLists, todoLists.failedAttempts);
+        await m.addColumn(todoLists, todoLists.lockedUntil);
       }
     },
     beforeOpen: (details) async {

@@ -760,6 +760,29 @@ class $TodoListsTable extends TodoLists
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _failedAttemptsMeta = const VerificationMeta(
+    'failedAttempts',
+  );
+  @override
+  late final GeneratedColumn<int> failedAttempts = GeneratedColumn<int>(
+    'failed_attempts',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lockedUntilMeta = const VerificationMeta(
+    'lockedUntil',
+  );
+  @override
+  late final GeneratedColumn<int> lockedUntil = GeneratedColumn<int>(
+    'locked_until',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -767,6 +790,8 @@ class $TodoListsTable extends TodoLists
     isProtected,
     passwordSalt,
     passwordHash,
+    failedAttempts,
+    lockedUntil,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -818,6 +843,24 @@ class $TodoListsTable extends TodoLists
         ),
       );
     }
+    if (data.containsKey('failed_attempts')) {
+      context.handle(
+        _failedAttemptsMeta,
+        failedAttempts.isAcceptableOrUnknown(
+          data['failed_attempts']!,
+          _failedAttemptsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('locked_until')) {
+      context.handle(
+        _lockedUntilMeta,
+        lockedUntil.isAcceptableOrUnknown(
+          data['locked_until']!,
+          _lockedUntilMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -847,6 +890,14 @@ class $TodoListsTable extends TodoLists
         DriftSqlType.string,
         data['${effectivePrefix}password_hash'],
       ),
+      failedAttempts: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}failed_attempts'],
+      )!,
+      lockedUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}locked_until'],
+      ),
     );
   }
 
@@ -862,12 +913,16 @@ class TodoList extends DataClass implements Insertable<TodoList> {
   final bool isProtected;
   final String? passwordSalt;
   final String? passwordHash;
+  final int failedAttempts;
+  final int? lockedUntil;
   const TodoList({
     required this.id,
     required this.title,
     required this.isProtected,
     this.passwordSalt,
     this.passwordHash,
+    required this.failedAttempts,
+    this.lockedUntil,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -880,6 +935,10 @@ class TodoList extends DataClass implements Insertable<TodoList> {
     }
     if (!nullToAbsent || passwordHash != null) {
       map['password_hash'] = Variable<String>(passwordHash);
+    }
+    map['failed_attempts'] = Variable<int>(failedAttempts);
+    if (!nullToAbsent || lockedUntil != null) {
+      map['locked_until'] = Variable<int>(lockedUntil);
     }
     return map;
   }
@@ -895,6 +954,10 @@ class TodoList extends DataClass implements Insertable<TodoList> {
       passwordHash: passwordHash == null && nullToAbsent
           ? const Value.absent()
           : Value(passwordHash),
+      failedAttempts: Value(failedAttempts),
+      lockedUntil: lockedUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lockedUntil),
     );
   }
 
@@ -909,6 +972,8 @@ class TodoList extends DataClass implements Insertable<TodoList> {
       isProtected: serializer.fromJson<bool>(json['isProtected']),
       passwordSalt: serializer.fromJson<String?>(json['passwordSalt']),
       passwordHash: serializer.fromJson<String?>(json['passwordHash']),
+      failedAttempts: serializer.fromJson<int>(json['failedAttempts']),
+      lockedUntil: serializer.fromJson<int?>(json['lockedUntil']),
     );
   }
   @override
@@ -920,6 +985,8 @@ class TodoList extends DataClass implements Insertable<TodoList> {
       'isProtected': serializer.toJson<bool>(isProtected),
       'passwordSalt': serializer.toJson<String?>(passwordSalt),
       'passwordHash': serializer.toJson<String?>(passwordHash),
+      'failedAttempts': serializer.toJson<int>(failedAttempts),
+      'lockedUntil': serializer.toJson<int?>(lockedUntil),
     };
   }
 
@@ -929,12 +996,16 @@ class TodoList extends DataClass implements Insertable<TodoList> {
     bool? isProtected,
     Value<String?> passwordSalt = const Value.absent(),
     Value<String?> passwordHash = const Value.absent(),
+    int? failedAttempts,
+    Value<int?> lockedUntil = const Value.absent(),
   }) => TodoList(
     id: id ?? this.id,
     title: title ?? this.title,
     isProtected: isProtected ?? this.isProtected,
     passwordSalt: passwordSalt.present ? passwordSalt.value : this.passwordSalt,
     passwordHash: passwordHash.present ? passwordHash.value : this.passwordHash,
+    failedAttempts: failedAttempts ?? this.failedAttempts,
+    lockedUntil: lockedUntil.present ? lockedUntil.value : this.lockedUntil,
   );
   TodoList copyWithCompanion(TodoListsCompanion data) {
     return TodoList(
@@ -949,6 +1020,12 @@ class TodoList extends DataClass implements Insertable<TodoList> {
       passwordHash: data.passwordHash.present
           ? data.passwordHash.value
           : this.passwordHash,
+      failedAttempts: data.failedAttempts.present
+          ? data.failedAttempts.value
+          : this.failedAttempts,
+      lockedUntil: data.lockedUntil.present
+          ? data.lockedUntil.value
+          : this.lockedUntil,
     );
   }
 
@@ -959,14 +1036,23 @@ class TodoList extends DataClass implements Insertable<TodoList> {
           ..write('title: $title, ')
           ..write('isProtected: $isProtected, ')
           ..write('passwordSalt: $passwordSalt, ')
-          ..write('passwordHash: $passwordHash')
+          ..write('passwordHash: $passwordHash, ')
+          ..write('failedAttempts: $failedAttempts, ')
+          ..write('lockedUntil: $lockedUntil')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, title, isProtected, passwordSalt, passwordHash);
+  int get hashCode => Object.hash(
+    id,
+    title,
+    isProtected,
+    passwordSalt,
+    passwordHash,
+    failedAttempts,
+    lockedUntil,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -975,7 +1061,9 @@ class TodoList extends DataClass implements Insertable<TodoList> {
           other.title == this.title &&
           other.isProtected == this.isProtected &&
           other.passwordSalt == this.passwordSalt &&
-          other.passwordHash == this.passwordHash);
+          other.passwordHash == this.passwordHash &&
+          other.failedAttempts == this.failedAttempts &&
+          other.lockedUntil == this.lockedUntil);
 }
 
 class TodoListsCompanion extends UpdateCompanion<TodoList> {
@@ -984,12 +1072,16 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
   final Value<bool> isProtected;
   final Value<String?> passwordSalt;
   final Value<String?> passwordHash;
+  final Value<int> failedAttempts;
+  final Value<int?> lockedUntil;
   const TodoListsCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
     this.isProtected = const Value.absent(),
     this.passwordSalt = const Value.absent(),
     this.passwordHash = const Value.absent(),
+    this.failedAttempts = const Value.absent(),
+    this.lockedUntil = const Value.absent(),
   });
   TodoListsCompanion.insert({
     this.id = const Value.absent(),
@@ -997,6 +1089,8 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
     this.isProtected = const Value.absent(),
     this.passwordSalt = const Value.absent(),
     this.passwordHash = const Value.absent(),
+    this.failedAttempts = const Value.absent(),
+    this.lockedUntil = const Value.absent(),
   }) : title = Value(title);
   static Insertable<TodoList> custom({
     Expression<int>? id,
@@ -1004,6 +1098,8 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
     Expression<bool>? isProtected,
     Expression<String>? passwordSalt,
     Expression<String>? passwordHash,
+    Expression<int>? failedAttempts,
+    Expression<int>? lockedUntil,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1011,6 +1107,8 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
       if (isProtected != null) 'is_protected': isProtected,
       if (passwordSalt != null) 'password_salt': passwordSalt,
       if (passwordHash != null) 'password_hash': passwordHash,
+      if (failedAttempts != null) 'failed_attempts': failedAttempts,
+      if (lockedUntil != null) 'locked_until': lockedUntil,
     });
   }
 
@@ -1020,6 +1118,8 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
     Value<bool>? isProtected,
     Value<String?>? passwordSalt,
     Value<String?>? passwordHash,
+    Value<int>? failedAttempts,
+    Value<int?>? lockedUntil,
   }) {
     return TodoListsCompanion(
       id: id ?? this.id,
@@ -1027,6 +1127,8 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
       isProtected: isProtected ?? this.isProtected,
       passwordSalt: passwordSalt ?? this.passwordSalt,
       passwordHash: passwordHash ?? this.passwordHash,
+      failedAttempts: failedAttempts ?? this.failedAttempts,
+      lockedUntil: lockedUntil ?? this.lockedUntil,
     );
   }
 
@@ -1048,6 +1150,12 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
     if (passwordHash.present) {
       map['password_hash'] = Variable<String>(passwordHash.value);
     }
+    if (failedAttempts.present) {
+      map['failed_attempts'] = Variable<int>(failedAttempts.value);
+    }
+    if (lockedUntil.present) {
+      map['locked_until'] = Variable<int>(lockedUntil.value);
+    }
     return map;
   }
 
@@ -1058,7 +1166,9 @@ class TodoListsCompanion extends UpdateCompanion<TodoList> {
           ..write('title: $title, ')
           ..write('isProtected: $isProtected, ')
           ..write('passwordSalt: $passwordSalt, ')
-          ..write('passwordHash: $passwordHash')
+          ..write('passwordHash: $passwordHash, ')
+          ..write('failedAttempts: $failedAttempts, ')
+          ..write('lockedUntil: $lockedUntil')
           ..write(')'))
         .toString();
   }
@@ -3220,6 +3330,8 @@ typedef $$TodoListsTableCreateCompanionBuilder = TodoListsCompanion Function({
   Value<bool> isProtected,
   Value<String?> passwordSalt,
   Value<String?> passwordHash,
+  Value<int> failedAttempts,
+  Value<int?> lockedUntil,
 });
 typedef $$TodoListsTableUpdateCompanionBuilder = TodoListsCompanion Function({
   Value<int> id,
@@ -3227,6 +3339,8 @@ typedef $$TodoListsTableUpdateCompanionBuilder = TodoListsCompanion Function({
   Value<bool> isProtected,
   Value<String?> passwordSalt,
   Value<String?> passwordHash,
+  Value<int> failedAttempts,
+  Value<int?> lockedUntil,
 });
 
 final class $$TodoListsTableReferences
@@ -3284,6 +3398,16 @@ class $$TodoListsTableFilterComposer
 
   ColumnFilters<String> get passwordHash => $composableBuilder(
     column: $table.passwordHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get failedAttempts => $composableBuilder(
+    column: $table.failedAttempts,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lockedUntil => $composableBuilder(
+    column: $table.lockedUntil,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3346,6 +3470,16 @@ class $$TodoListsTableOrderingComposer
     column: $table.passwordHash,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get failedAttempts => $composableBuilder(
+    column: $table.failedAttempts,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lockedUntil => $composableBuilder(
+    column: $table.lockedUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TodoListsTableAnnotationComposer
@@ -3375,6 +3509,16 @@ class $$TodoListsTableAnnotationComposer
 
   GeneratedColumn<String> get passwordHash => $composableBuilder(
     column: $table.passwordHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get failedAttempts => $composableBuilder(
+    column: $table.failedAttempts,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lockedUntil => $composableBuilder(
+    column: $table.lockedUntil,
     builder: (column) => column,
   );
 
@@ -3437,12 +3581,16 @@ class $$TodoListsTableTableManager
                 Value<bool> isProtected = const Value.absent(),
                 Value<String?> passwordSalt = const Value.absent(),
                 Value<String?> passwordHash = const Value.absent(),
+                Value<int> failedAttempts = const Value.absent(),
+                Value<int?> lockedUntil = const Value.absent(),
               }) => TodoListsCompanion(
                 id: id,
                 title: title,
                 isProtected: isProtected,
                 passwordSalt: passwordSalt,
                 passwordHash: passwordHash,
+                failedAttempts: failedAttempts,
+                lockedUntil: lockedUntil,
               ),
           createCompanionCallback:
               ({
@@ -3451,12 +3599,16 @@ class $$TodoListsTableTableManager
                 Value<bool> isProtected = const Value.absent(),
                 Value<String?> passwordSalt = const Value.absent(),
                 Value<String?> passwordHash = const Value.absent(),
+                Value<int> failedAttempts = const Value.absent(),
+                Value<int?> lockedUntil = const Value.absent(),
               }) => TodoListsCompanion.insert(
                 id: id,
                 title: title,
                 isProtected: isProtected,
                 passwordSalt: passwordSalt,
                 passwordHash: passwordHash,
+                failedAttempts: failedAttempts,
+                lockedUntil: lockedUntil,
               ),
           withReferenceMapper: (p0) => p0
               .map(

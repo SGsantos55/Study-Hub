@@ -169,4 +169,102 @@ void main() {
 
     await directory.delete(recursive: true);
   });
+
+  group('lockout', () {
+    late DateTime now;
+    late LifeGoalsVault timed;
+
+    setUp(() async {
+      now = DateTime(2026, 12, 1, 10);
+      timed = LifeGoalsVault(db, clock: () => now);
+      await timed.setPassword(lifeGoalsId, 'right');
+      timed.lock();
+    });
+
+    Future<void> failTimes(int n) async {
+      for (var i = 0; i < n; i++) {
+        expect(await timed.unlock(lifeGoalsId, 'bad'), isFalse);
+      }
+    }
+
+    test(
+      'locks on the 4th wrong attempt and rejects the right password',
+      () async {
+        await failTimes(3);
+        expect(await timed.attemptsBeforeLockout(lifeGoalsId), 1);
+        await expectLater(
+          timed.unlock(lifeGoalsId, 'bad'),
+          throwsA(
+            isA<LockedOutException>().having(
+              (e) => e.remaining,
+              'remaining',
+              const Duration(seconds: 30),
+            ),
+          ),
+        );
+        await expectLater(
+          timed.unlock(lifeGoalsId, 'right'),
+          throwsA(isA<LockedOutException>()),
+        );
+        expect(timed.isUnlocked, isFalse);
+      },
+    );
+
+    test('lockout persists across vault instances and expires', () async {
+      await failTimes(3);
+      await expectLater(
+        timed.unlock(lifeGoalsId, 'bad'),
+        throwsA(isA<LockedOutException>()),
+      );
+      final reopened = LifeGoalsVault(db, clock: () => now);
+      expect(await reopened.lockoutRemaining(lifeGoalsId), isNotNull);
+      now = now.add(const Duration(seconds: 31));
+      expect(await reopened.unlock(lifeGoalsId, 'right'), isTrue);
+      expect(await reopened.attemptsBeforeLockout(lifeGoalsId), 4);
+    });
+
+    test('delay escalates and is capped at one hour', () async {
+      final expected = [
+        const Duration(minutes: 1),
+        const Duration(minutes: 5),
+        const Duration(minutes: 15),
+        const Duration(hours: 1),
+        const Duration(hours: 1),
+      ];
+      await failTimes(3);
+      await expectLater(
+        timed.unlock(lifeGoalsId, 'bad'),
+        throwsA(isA<LockedOutException>()),
+      );
+      for (final delay in expected) {
+        now = now.add(const Duration(hours: 2));
+        await expectLater(
+          timed.unlock(lifeGoalsId, 'bad'),
+          throwsA(
+            isA<LockedOutException>().having(
+              (e) => e.remaining,
+              'remaining',
+              delay,
+            ),
+          ),
+        );
+      }
+    });
+
+    test(
+      'wrong current password in changePassword counts as an attempt',
+      () async {
+        for (var i = 0; i < 3; i++) {
+          await expectLater(
+            timed.changePassword(lifeGoalsId, current: 'bad', next: 'new'),
+            throwsA(isA<RepositoryException>()),
+          );
+        }
+        await expectLater(
+          timed.changePassword(lifeGoalsId, current: 'bad', next: 'new'),
+          throwsA(isA<LockedOutException>()),
+        );
+      },
+    );
+  });
 }
