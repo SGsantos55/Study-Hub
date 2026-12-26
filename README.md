@@ -7,7 +7,7 @@ An offline-first Android app that keeps your **todos**, **class routine** and **
 - **Todo lists** – create as many named lists as you like (College, Portfolio, Home…). Todos are grouped by date, can have a note and an optional deadline, and can be marked done or reopened.
 - **Per-day report** – pick a day and see what is open and what is done, for one list or all of them.
 - **Deadline alerts** – an open todo with a deadline raises a notification that stays pending until you mark it read, even if the deadline passed while the app was closed.
-- **Optional list password** – when creating a list, switch on *Protect with password*. The list's todos are encrypted on the device (AES-GCM, key derived with PBKDF2) and stay hidden everywhere – the list, the report and alerts – until you unlock it.
+- **Optional list password** – when creating a list, switch on *Protect with password*. The list's todos are encrypted on the device (AES-GCM, key derived with PBKDF2) and stay hidden everywhere – the list, the report and alerts – until you unlock it. Wrong passwords trigger an escalating delay (from 30 seconds after 4 tries).
 - **Routine** – keep one PDF or image of your timetable. View it with pinch-to-zoom, replace it or delete it. It works offline.
 - **Study Hub** – create a subject, then add web links, attach PDFs (syllabus, notes), write notes in an autosaving notepad, and dictate notes with on-device speech recognition.
 
@@ -74,7 +74,7 @@ flutter test
 
 ## Privacy
 
-All data lives in a local SQLite database and the app's private storage. Dictation requests on-device recognition and does not store audio; availability depends on the Android speech service and its offline language pack. Nothing is uploaded by the app. Uninstalling the app removes its data, and there is no backup or export yet. Forgetting a list's password means its todos cannot be recovered.
+All data lives in a local SQLite database and the app's private storage. Dictation requests on-device recognition and does not store audio; availability depends on the Android speech service and its offline language pack. Nothing is uploaded by the app. Uninstalling the app removes its data, and there is no backup or export yet. Forgetting a list's password means its todos cannot be recovered; the app warns about this when you set one.
 
 ## Tech
 
