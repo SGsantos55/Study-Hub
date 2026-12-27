@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/alerts/pending_alerts_screen.dart';
+import 'features/backup/backup_screen.dart';
 import 'features/routine/routine_screen.dart';
 import 'features/study_hub/study_hub_screen.dart';
 import 'features/study_hub/subject_detail_screen.dart';
@@ -14,6 +15,10 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/todos/lists',
     routes: [
+      GoRoute(
+        path: '/backup',
+        builder: (context, state) => const BackupScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),

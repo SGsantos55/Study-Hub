@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'features/alerts/alert_navigation.dart';
 import 'features/alerts/alert_providers.dart';
+import 'features/backup/backup_runtime.dart';
 import 'router.dart';
 
 class MobileTodoApp extends ConsumerStatefulWidget {
@@ -21,6 +25,9 @@ class _MobileTodoAppState extends ConsumerState<MobileTodoApp>
     registerPendingAlertsOpener(() => ref.read(routerProvider).go('/alerts'));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(alertCoordinatorProvider).runCatchUp();
+      if (Platform.isAndroid) {
+        unawaited(ref.read(backupServiceProvider).start());
+      }
     });
   }
 
@@ -34,6 +41,9 @@ class _MobileTodoAppState extends ConsumerState<MobileTodoApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(alertCoordinatorProvider).runCatchUp();
+      if (Platform.isAndroid) {
+        unawaited(ref.read(backupServiceProvider).refresh());
+      }
     }
   }
 

@@ -4,9 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'features/alerts/alert_navigation.dart';
 import 'features/alerts/alert_notifier_impl.dart';
+import 'features/backup/backup_runtime.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await initializeBackups();
+  } catch (_) {
+    // Foreground backups remain available if background scheduling fails.
+  }
   final notifier = AndroidAlertNotifier();
   try {
     await notifier.initialize(onTap: (_) => openPendingAlerts());

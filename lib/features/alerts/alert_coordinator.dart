@@ -147,11 +147,27 @@ class AlertCoordinator {
     } else {
       await todos.setAlertStatus(todoId, AlertStatus.read);
     }
+
     await notifier.cancel(todoId);
     onAlertsChanged();
   }
 
+  Future<void> rebuildAfterRestore(List<int> previousIds) async {
+    final current = await todos.allAlertTargets();
+    for (final id in {...previousIds, ...current.map((t) => t.id)}) {
+      await notifier.cancel(id);
+    }
+    for (final target in current) {
+      await _apply(target.id);
+    }
+    await todos.clearRestoredAlertIds();
+  }
+
   Future<void> runCatchUp({DateTime? now}) async {
+    final restoredIds = await todos.restoredAlertIds();
+    if (restoredIds != null) {
+      await rebuildAfterRestore(restoredIds);
+    }
     final moment = now ?? DateTime.now();
     final overdue = await todos.overdueAlertTargets(moment);
     var changed = false;

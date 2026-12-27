@@ -37,6 +37,30 @@ void main() {
     await db.close();
   });
 
+  test('restore repair cancels old alerts and rebuilds protected deadlines', () async {
+    final listId = await lists.createList('Private', isProtected: true);
+    await db.customStatement(
+      'INSERT INTO todos (list_id, title, day, deadline, status, alert_status) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        listId,
+        'ciphertext',
+        '2026-12-27',
+        future.toIso8601String(),
+        'open',
+        'none',
+      ],
+    );
+    await db.customStatement(
+      "UPDATE backup_revision SET restore_alert_ids = '[999]' WHERE id = 1",
+    );
+    await coordinator.runCatchUp();
+    expect(notifier.cancelled, contains(999));
+    expect(notifier.scheduled.single.title, 'Private');
+    expect(notifier.scheduled.single.body, isNot(contains('ciphertext')));
+    expect(await db.restoredAlertIds(), isNull);
+  });
+
   test(
     'a future deadline schedules and names list, todo, and deadline',
     () async {

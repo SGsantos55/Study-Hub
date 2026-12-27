@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -103,13 +104,14 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
       await _seedDefaultLists();
+      await _createBackupTracking();
     },
     onUpgrade: (m, from, to) async {
       if (from < 3) {
@@ -131,10 +133,53 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(todoLists, todoLists.failedAttempts);
         await m.addColumn(todoLists, todoLists.lockedUntil);
       }
+      if (from < 8) {
+        await _createBackupTracking();
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
+  );
+
+  Future<void> _createBackupTracking() async {
+    await customStatement(
+      'CREATE TABLE backup_revision '
+      '(id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL, '
+      'restore_alert_ids TEXT)',
+    );
+    await customStatement(
+      'INSERT INTO backup_revision (id, revision) VALUES (1, 1)',
+    );
+    for (final table in allTables) {
+      for (final action in ['INSERT', 'UPDATE', 'DELETE']) {
+        final name = table.actualTableName;
+        await customStatement(
+          'CREATE TRIGGER backup_${name}_${action.toLowerCase()} '
+          'AFTER $action ON "$name" BEGIN '
+          'UPDATE backup_revision SET revision = revision + 1 WHERE id = 1; END',
+        );
+      }
+    }
+  }
+
+  Future<int> backupRevision() async {
+    final row = await customSelect(
+      'SELECT revision FROM backup_revision WHERE id = 1',
+    ).getSingle();
+    return row.read<int>('revision');
+  }
+
+  Future<List<int>?> restoredAlertIds() async {
+    final row = await customSelect(
+      'SELECT restore_alert_ids FROM backup_revision WHERE id = 1',
+    ).getSingle();
+    final value = row.readNullable<String>('restore_alert_ids');
+    return value == null ? null : (jsonDecode(value) as List).cast<int>();
+  }
+
+  Future<void> clearRestoredAlertIds() => customStatement(
+    'UPDATE backup_revision SET restore_alert_ids = NULL WHERE id = 1',
   );
 
   Future<void> _seedDefaultLists() async {

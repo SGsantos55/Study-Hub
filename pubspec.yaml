@@ -28,6 +28,8 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  backup_storage:
+    path: packages/backup_storage
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
@@ -44,6 +46,7 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
   cryptography: ^2.9.0
+  crypto: ^3.0.7
   file_picker: ^13.4.1
   http: ^1.6.0
   pdfx: ^2.11.1
@@ -52,6 +55,8 @@ dependencies:
   image_picker: ^1.2.4
   speech_to_text: ^7.5.0
   local_auth: ^3.0.4
+  workmanager: ^0.10.11
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

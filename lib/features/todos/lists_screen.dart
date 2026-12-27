@@ -23,6 +23,11 @@ class ListsScreen extends ConsumerWidget {
         title: const Text('Lists'),
         actions: [
           IconButton(
+            tooltip: 'Data & Backup',
+            onPressed: () => context.go('/backup'),
+            icon: const Icon(Icons.backup_outlined),
+          ),
+          IconButton(
             tooltip: 'Daily report',
             onPressed: () => context.go('/todos'),
             icon: const Icon(Icons.calendar_today_outlined),

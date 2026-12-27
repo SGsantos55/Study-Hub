@@ -122,8 +122,23 @@ class TodoRepository {
     if (row == null) {
       return null;
     }
+
     return _targetFromRow(row);
   }
+
+  Future<List<AlertTarget>> allAlertTargets() async {
+    final rows = await _database.select(_database.todos).join([
+      innerJoin(
+        _database.todoLists,
+        _database.todoLists.id.equalsExp(_database.todos.listId),
+      ),
+    ]).get();
+    return rows.map(_targetFromRow).toList();
+  }
+
+  Future<List<int>?> restoredAlertIds() => _database.restoredAlertIds();
+
+  Future<void> clearRestoredAlertIds() => _database.clearRestoredAlertIds();
 
   Future<List<AlertTarget>> overdueAlertTargets(DateTime now) async {
     final todoTable = _database.todos;
