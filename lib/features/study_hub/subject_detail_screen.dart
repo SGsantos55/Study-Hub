@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:gal/gal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +18,11 @@ import '../../data/repository_exception.dart';
 import 'study_hub_repository.dart';
 import 'study_hub_screen.dart';
 import 'notes_speech.dart';
+
+final photoGallerySaverProvider = Provider<Future<void> Function(String)>(
+  (ref) =>
+      (path) => Gal.putImage(path, album: 'Study Hub'),
+);
 
 class SubjectDetailScreen extends ConsumerWidget {
   const SubjectDetailScreen({super.key, required this.subjectId});
@@ -142,77 +148,101 @@ class _ResourcesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(subjectLinksProvider(subjectId));
     final files = ref.watch(subjectFilesProvider(subjectId));
-    final linkItems = links.value ?? const <SubjectLink>[];
-    final fileItems = files.value ?? const <SubjectFile>[];
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       children: [
-        _Header(
+        _ResourceSectionHeader(
           'Links',
+          count: links.value?.length,
           action: TextButton.icon(
             onPressed: () => _addLink(context, ref),
-            icon: const Icon(Icons.add_link),
+            icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('Add link'),
           ),
         ),
-        if (linkItems.isEmpty) const _Empty('No links yet.'),
-        for (final link in linkItems)
-          _ResourceCard(
-            child: ListTile(
-              leading: const Icon(Icons.link),
-              title: Text(link.title),
-              subtitle: Text(
-                link.url,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onTap: () => launchUrl(
-                Uri.parse(link.url),
-                mode: LaunchMode.externalApplication,
-              ),
-              trailing: IconButton(
-                tooltip: 'Remove link',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  await ref
-                      .read(studyHubRepositoryProvider)
-                      .deleteLink(link.id);
-                  ref.invalidate(subjectLinksProvider(subjectId));
-                },
-              ),
-            ),
-          ),
-        const SizedBox(height: 8),
-        _Header(
-          'PDFs',
-          action: TextButton.icon(
-            onPressed: () => _attach(context, ref),
-            icon: const Icon(Icons.attach_file),
-            label: const Text('Attach PDF'),
+        const SizedBox(height: 10),
+        links.when(
+          data: (items) => items.isEmpty
+              ? const _ResourceEmpty(
+                  icon: Icons.link_rounded,
+                  label: 'No links yet',
+                )
+              : _ResourceGroup(
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) const Divider(height: 1, indent: 68),
+                      _ResourceRow(
+                        icon: Icons.link_rounded,
+                        title: items[i].title,
+                        subtitle: items[i].url,
+                        onTap: () => launchUrl(
+                          Uri.parse(items[i].url),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        onRemove: () async {
+                          await ref
+                              .read(studyHubRepositoryProvider)
+                              .deleteLink(items[i].id);
+                          ref.invalidate(subjectLinksProvider(subjectId));
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+          loading: () => const _ResourceLoading(),
+          error: (error, _) => _ResourceError(
+            onRetry: () => ref.invalidate(subjectLinksProvider(subjectId)),
           ),
         ),
-        if (fileItems.isEmpty) const _Empty('No PDFs attached.'),
-        for (final file in fileItems)
-          _ResourceCard(
-            child: ListTile(
-              leading: const Icon(Icons.picture_as_pdf_outlined),
-              title: Text(file.name),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => _PdfViewerScreen(file: file),
-                ),
-              ),
-              trailing: IconButton(
-                tooltip: 'Remove PDF',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  await ref.read(studyHubRepositoryProvider).deleteFile(file);
-                  ref.invalidate(subjectFilesProvider(subjectId));
-                },
-              ),
-            ),
+        const SizedBox(height: 24),
+        const Divider(height: 1),
+        const SizedBox(height: 20),
+        _ResourceSectionHeader(
+          'PDFs',
+          count: files.value?.length,
+          action: TextButton.icon(
+            onPressed: () => _attach(context, ref),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Add PDF'),
           ),
+        ),
+        const SizedBox(height: 10),
+        files.when(
+          data: (items) => items.isEmpty
+              ? const _ResourceEmpty(
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: 'No PDFs yet',
+                )
+              : _ResourceGroup(
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) const Divider(height: 1, indent: 68),
+                      _ResourceRow(
+                        icon: Icons.picture_as_pdf_outlined,
+                        isPdf: true,
+                        title: items[i].name,
+                        subtitle: 'PDF',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => _PdfViewerScreen(file: items[i]),
+                          ),
+                        ),
+                        onRemove: () async {
+                          await ref
+                              .read(studyHubRepositoryProvider)
+                              .deleteFile(items[i]);
+                          ref.invalidate(subjectFilesProvider(subjectId));
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+          loading: () => const _ResourceLoading(),
+          error: (error, _) => _ResourceError(
+            onRetry: () => ref.invalidate(subjectFilesProvider(subjectId)),
+          ),
+        ),
       ],
     );
   }
@@ -228,14 +258,24 @@ class _ResourcesTab extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: title,
-              decoration: const InputDecoration(labelText: 'Title (optional)'),
-            ),
-            TextField(
               controller: url,
               autofocus: true,
               keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'https://...'),
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Link',
+                hintText: 'Paste link',
+                prefixIcon: Icon(Icons.link_rounded),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: title,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'Title (optional)',
+                prefixIcon: Icon(Icons.title_rounded),
+              ),
             ),
           ],
         ),
@@ -246,18 +286,22 @@ class _ResourcesTab extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Save'),
+            child: const Text('Add'),
           ),
         ],
       ),
     );
+    final titleText = title.text;
+    final urlText = url.text;
+    title.dispose();
+    url.dispose();
     if (ok != true) {
       return;
     }
     try {
       await ref
           .read(studyHubRepositoryProvider)
-          .addLink(subjectId, title.text, url.text);
+          .addLink(subjectId, titleText, urlText);
       ref.invalidate(subjectLinksProvider(subjectId));
     } on RepositoryException catch (error) {
       if (context.mounted) {
@@ -280,6 +324,11 @@ class _ResourcesTab extends ConsumerWidget {
         .read(studyHubRepositoryProvider)
         .attachFile(subjectId, sourcePath: path, name: picked.name);
     ref.invalidate(subjectFilesProvider(subjectId));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF added to this subject')),
+      );
+    }
   }
 }
 
@@ -863,7 +912,7 @@ class _PhotosTab extends ConsumerWidget {
     }
     await ref
         .read(studyHubRepositoryProvider)
-        .addPhoto(subjectId, sourcePath: shot.path);
+        .addPhoto(subjectId, sourcePath: shot.path, captured: true);
     ref.invalidate(subjectPhotosProvider(subjectId));
   }
 }
@@ -900,6 +949,20 @@ class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
     }
   }
 
+  Future<void> _saveToPhone() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(photoGallerySaverProvider)(widget.photo.path);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Saved to your gallery')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not save. Check photo access.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final photo = widget.photo;
@@ -917,6 +980,12 @@ class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
                         '${taken.minute.toString().padLeft(2, '0')}'),
         ),
         actions: [
+          if (StudyHubRepository.isCapturedPhoto(widget.photo.path))
+            IconButton(
+              tooltip: 'Save to phone',
+              icon: const Icon(Icons.download_rounded),
+              onPressed: _saveToPhone,
+            ),
           IconButton(
             tooltip: 'Rename photo',
             icon: const Icon(Icons.edit_outlined),
@@ -962,49 +1031,143 @@ class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
   }
 }
 
-class _ResourceCard extends StatelessWidget {
-  const _ResourceCard({required this.child});
+class _ResourceGroup extends StatelessWidget {
+  const _ResourceGroup({required this.children});
 
-  final Widget child;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    return Card(clipBehavior: Clip.antiAlias, child: child);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: children),
+    );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header(this.label, {required this.action});
+class _ResourceRow extends StatelessWidget {
+  const _ResourceRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    required this.onRemove,
+    this.isPdf = false,
+  });
 
-  final String label;
-  final Widget action;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Future<void> Function() onRemove;
+  final bool isPdf;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.titleMedium),
-          ),
-          action,
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.only(left: 14, right: 4),
+      leading: CircleAvatar(
+        radius: 20,
+        backgroundColor: isPdf
+            ? colors.errorContainer
+            : colors.primaryContainer,
+        foregroundColor: isPdf
+            ? colors.onErrorContainer
+            : colors.onPrimaryContainer,
+        child: Icon(icon, size: 20),
+      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: onTap,
+      trailing: PopupMenuButton<String>(
+        tooltip: 'More options',
+        onSelected: (_) => onRemove(),
+        itemBuilder: (context) => const [
+          PopupMenuItem(value: 'remove', child: Text('Remove')),
         ],
       ),
     );
   }
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty(this.text);
+class _ResourceSectionHeader extends StatelessWidget {
+  const _ResourceSectionHeader(
+    this.label, {
+    required this.count,
+    required this.action,
+  });
 
-  final String text;
+  final String label;
+  final int? count;
+  final Widget action;
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            (count ?? 0) > 0 ? '$label · $count' : label,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        action,
+      ],
+    );
+  }
+}
+
+class _ResourceEmpty extends StatelessWidget {
+  const _ResourceEmpty({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Text(text),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Text(label, style: TextStyle(color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResourceLoading extends StatelessWidget {
+  const _ResourceLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 28),
+      child: Center(child: CircularProgressIndicator()),
+    );
+  }
+}
+
+class _ResourceError extends StatelessWidget {
+  const _ResourceError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: const Icon(Icons.error_outline),
+        title: const Text('Could not load resources'),
+        trailing: TextButton(onPressed: onRetry, child: const Text('Retry')),
+      ),
     );
   }
 }

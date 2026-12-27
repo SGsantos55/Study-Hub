@@ -79,7 +79,16 @@ class StudyHubRepository {
         .get();
   }
 
-  Future<void> addPhoto(int subjectId, {required String sourcePath}) async {
+  static const capturedPhotoPrefix = 'cam_';
+
+  static bool isCapturedPhoto(String path) =>
+      p.basename(path).startsWith(capturedPhotoPrefix);
+
+  Future<void> addPhoto(
+    int subjectId, {
+    required String sourcePath,
+    bool captured = false,
+  }) async {
     final base = await _directoryProvider();
     final directory = Directory(p.join(base.path, 'subject_photos'));
     await directory.create(recursive: true);
@@ -87,7 +96,7 @@ class StudyHubRepository {
     final target = File(
       p.join(
         directory.path,
-        '${subjectId}_${now.microsecondsSinceEpoch}${p.extension(sourcePath)}',
+        '${captured ? capturedPhotoPrefix : ''}${subjectId}_${now.microsecondsSinceEpoch}${p.extension(sourcePath)}',
       ),
     );
     await File(sourcePath).copy(target.path);
