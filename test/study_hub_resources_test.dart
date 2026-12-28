@@ -73,6 +73,7 @@ void main() {
       ProviderScope(
         overrides: [
           studyHubRepositoryProvider.overrideWithValue(repository),
+          photoInGalleryProvider.overrideWithValue((path) async => false),
           photoGallerySaverProvider.overrideWithValue((path) async {
             saved.add(path);
           }),
@@ -108,7 +109,7 @@ void main() {
     expect(find.text('Saved to your gallery'), findsOneWidget);
   });
 
-  testWidgets('photo viewer says already saved on a second save', (
+  testWidgets('photo viewer follows what is really in the gallery', (
     tester,
   ) async {
     final file = File('${directory.path}/shot.jpg')..writeAsBytesSync([0]);
@@ -116,6 +117,7 @@ void main() {
       () => repository.addPhoto(subjectId, sourcePath: file.path),
     );
     final saved = <String>[];
+    final gallery = <String>{};
 
     await tester.pumpWidget(
       ProviderScope(
@@ -123,7 +125,11 @@ void main() {
           studyHubRepositoryProvider.overrideWithValue(repository),
           photoGallerySaverProvider.overrideWithValue((path) async {
             saved.add(path);
+            gallery.add(path);
           }),
+          photoInGalleryProvider.overrideWithValue(
+            (path) async => gallery.contains(path),
+          ),
         ],
         child: MaterialApp(home: SubjectDetailScreen(subjectId: subjectId)),
       ),
@@ -145,18 +151,22 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(find.byTooltip('Save to phone'));
-    await tester.pump(const Duration(milliseconds: 300));
+    Future<void> tapSave() async {
+      await tester.tap(find.byTooltip('Save to phone'));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await tapSave();
     expect(find.text('Saved to your gallery'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Save to phone'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tapSave();
     expect(find.text('Already saved'), findsOneWidget);
     expect(saved.length, 1);
-    final photo = (await tester.runAsync(
-      () => repository.photosFor(subjectId),
-    ))!.single;
-    expect(photo.savedToGallery, isTrue);
+
+    gallery.clear();
+    await tapSave();
+    expect(find.text('Saved to your gallery'), findsOneWidget);
+    expect(saved.length, 2);
   });
 
   test('subjects can be created locked and toggled', () async {

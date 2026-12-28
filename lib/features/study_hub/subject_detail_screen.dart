@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:pdfx/pdfx.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -22,6 +23,21 @@ import 'notes_speech.dart';
 final photoGallerySaverProvider = Provider<Future<void> Function(String)>(
   (ref) =>
       (path) => Gal.putImage(path, album: 'Study Hub'),
+);
+
+const _galleryChannel = MethodChannel('mobile_todo/gallery');
+
+final photoInGalleryProvider = Provider<Future<bool> Function(String)>(
+  (ref) => (path) async {
+    try {
+      final found = await _galleryChannel.invokeMethod<bool>('imageExists', {
+        'baseName': p.basenameWithoutExtension(path),
+      });
+      return found ?? false;
+    } catch (_) {
+      return false;
+    }
+  },
 );
 
 class SubjectDetailScreen extends ConsumerWidget {
@@ -971,20 +987,30 @@ class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
     }
   }
 
-  late bool _saved = widget.photo.savedToGallery;
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshSaved();
+  }
+
+  Future<bool> _refreshSaved() async {
+    final inGallery = await ref.read(photoInGalleryProvider)(widget.photo.path);
+    if (mounted) {
+      setState(() => _saved = inGallery);
+    }
+    return inGallery;
+  }
 
   Future<void> _saveToPhone() async {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    if (_saved) {
+    if (await _refreshSaved()) {
       messenger.showSnackBar(const SnackBar(content: Text('Already saved')));
       return;
     }
     try {
       await ref.read(photoGallerySaverProvider)(widget.photo.path);
-      await ref
-          .read(studyHubRepositoryProvider)
-          .markPhotoSaved(widget.photo.id);
-      ref.invalidate(subjectPhotosProvider(widget.subjectId));
       if (mounted) {
         setState(() => _saved = true);
       }

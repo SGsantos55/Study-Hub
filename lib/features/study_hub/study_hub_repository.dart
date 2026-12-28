@@ -60,12 +60,6 @@ class StudyHubRepository {
         .write(SubjectsCompanion(isLocked: Value(locked)));
   }
 
-  Future<void> markPhotoSaved(int id) {
-    return (_database.update(_database.subjectPhotos)
-          ..where((t) => t.id.equals(id)))
-        .write(const SubjectPhotosCompanion(savedToGallery: Value(true)));
-  }
-
   Future<void> saveNotes(int id, String notes) {
     return (_database.update(_database.subjects)..where((t) => t.id.equals(id)))
         .write(SubjectsCompanion(notes: Value(notes)));
