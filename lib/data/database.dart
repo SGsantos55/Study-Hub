@@ -59,6 +59,7 @@ class Subjects extends Table {
   TextColumn get name =>
       text().customConstraint('NOT NULL COLLATE NOCASE UNIQUE')();
   TextColumn get notes => text().withDefault(const Constant(''))();
+  BoolColumn get isLocked => boolean().withDefault(const Constant(false))();
 }
 
 class SubjectLinks extends Table {
@@ -84,6 +85,8 @@ class SubjectPhotos extends Table {
   TextColumn get path => text()();
   TextColumn get takenAt => text()();
   TextColumn get name => text().nullable()();
+  BoolColumn get savedToGallery =>
+      boolean().withDefault(const Constant(false))();
 }
 
 @DriftDatabase(
@@ -104,7 +107,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -135,6 +138,12 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 8) {
         await _createBackupTracking();
+      }
+      if (from >= 4 && from < 9) {
+        await m.addColumn(subjects, subjects.isLocked);
+      }
+      if (from >= 5 && from < 9) {
+        await m.addColumn(subjectPhotos, subjectPhotos.savedToGallery);
       }
     },
     beforeOpen: (details) async {

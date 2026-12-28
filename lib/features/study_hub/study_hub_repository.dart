@@ -31,12 +31,14 @@ class StudyHubRepository {
     )..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
-  Future<int> createSubject(String name) async {
+  Future<int> createSubject(String name, {bool locked = false}) async {
     final trimmed = _requireName(name);
     try {
       return await _database
           .into(_database.subjects)
-          .insert(SubjectsCompanion.insert(name: trimmed));
+          .insert(
+            SubjectsCompanion.insert(name: trimmed, isLocked: Value(locked)),
+          );
     } catch (_) {
       throw const RepositoryException('A subject with that name exists.');
     }
@@ -51,6 +53,17 @@ class StudyHubRepository {
     } catch (_) {
       throw const RepositoryException('A subject with that name exists.');
     }
+  }
+
+  Future<void> setSubjectLocked(int id, bool locked) {
+    return (_database.update(_database.subjects)..where((t) => t.id.equals(id)))
+        .write(SubjectsCompanion(isLocked: Value(locked)));
+  }
+
+  Future<void> markPhotoSaved(int id) {
+    return (_database.update(_database.subjectPhotos)
+          ..where((t) => t.id.equals(id)))
+        .write(const SubjectPhotosCompanion(savedToGallery: Value(true)));
   }
 
   Future<void> saveNotes(int id, String notes) {
@@ -79,16 +92,7 @@ class StudyHubRepository {
         .get();
   }
 
-  static const capturedPhotoPrefix = 'cam_';
-
-  static bool isCapturedPhoto(String path) =>
-      p.basename(path).startsWith(capturedPhotoPrefix);
-
-  Future<void> addPhoto(
-    int subjectId, {
-    required String sourcePath,
-    bool captured = false,
-  }) async {
+  Future<void> addPhoto(int subjectId, {required String sourcePath}) async {
     final base = await _directoryProvider();
     final directory = Directory(p.join(base.path, 'subject_photos'));
     await directory.create(recursive: true);
@@ -96,7 +100,7 @@ class StudyHubRepository {
     final target = File(
       p.join(
         directory.path,
-        '${captured ? capturedPhotoPrefix : ''}${subjectId}_${now.microsecondsSinceEpoch}${p.extension(sourcePath)}',
+        '${subjectId}_${now.microsecondsSinceEpoch}${p.extension(sourcePath)}',
       ),
     );
     await File(sourcePath).copy(target.path);

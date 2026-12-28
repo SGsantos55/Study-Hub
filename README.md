@@ -9,7 +9,7 @@ An offline-first Android app that keeps your **todos**, **class routine** and **
 - **Deadline alerts** – an open todo with a deadline raises a notification that stays pending until you mark it read, even if the deadline passed while the app was closed.
 - **Optional list password** – when creating a list, switch on *Protect with password*. The list's todos are encrypted on the device (AES-GCM, key derived with PBKDF2) and stay hidden everywhere – the list, the report and alerts – until you unlock it. Wrong passwords trigger an escalating delay (from 30 seconds after 4 tries).
 - **Routine** – keep one PDF or image of your timetable. View it with pinch-to-zoom, replace it or delete it. It works offline.
-- **Study Hub** – create a subject, then add web links, attach PDFs (syllabus, notes), write notes in an autosaving notepad, and dictate notes with on-device speech recognition.
+- **Study Hub** – create a subject, then add web links, attach PDFs (syllabus, notes), write notes in an autosaving notepad, keep photos (save any to the phone gallery), optionally lock a subject with your fingerprint, and dictate notes with on-device speech recognition.
 - **Automatic local backup** – set a backup password and choose a folder outside app storage once. Encrypted copies include todos, routine, Study Hub notes, PDFs, and photos, and survive uninstall.
 
 ## Install on your phone
@@ -70,7 +70,7 @@ flutter test
 
 - **Todos tab** – open *Lists*, tap **+** to create a list (optionally protect it with a password), then open it and add todos. The calendar icon opens the daily report.
 - **Routine tab** – tap *Import image or PDF* and pick your timetable.
-- **Study Hub tab** – tap **New subject**, open it, then use *Resources* for links and PDFs and *Notes* for your notepad. Tap **Dictate** to insert speech at the cursor; allow microphone access and install an offline speech language pack on Android.
+- **Study Hub tab** – tap **New subject** (switch on *Lock with fingerprint* if you want), open it, then use *Resources* for links and PDFs and *Notes* for your notepad. Tap **Dictate** to insert speech at the cursor; allow microphone access and install an offline speech language pack on Android.
 - **Notifications** – allow notifications the first time you save a todo with a deadline. Open an alert from the notification and mark it read to clear it.
 - **Backup** – from Lists, tap **Data & Backup**, choose a local folder (for example inside Documents), and set a backup password. Automatic copies start after saved changes settle, with Android background retries. **Back up now** creates an immediate copy; turning automatic backup off does not delete existing copies.
 - **Restore after reinstall** – open **Data & Backup → Restore backup**, select a completed `.studyhub-backup` file, enter its backup password, and confirm replacing current data. Then enable automatic backup again. Protected lists still require their original list passwords.

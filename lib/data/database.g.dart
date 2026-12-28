@@ -1711,8 +1711,23 @@ class $SubjectsTable extends Subjects with TableInfo<$SubjectsTable, Subject> {
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _isLockedMeta = const VerificationMeta(
+    'isLocked',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, notes];
+  late final GeneratedColumn<bool> isLocked = GeneratedColumn<bool>(
+    'is_locked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_locked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, notes, isLocked];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1742,6 +1757,12 @@ class $SubjectsTable extends Subjects with TableInfo<$SubjectsTable, Subject> {
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('is_locked')) {
+      context.handle(
+        _isLockedMeta,
+        isLocked.isAcceptableOrUnknown(data['is_locked']!, _isLockedMeta),
+      );
+    }
     return context;
   }
 
@@ -1763,6 +1784,10 @@ class $SubjectsTable extends Subjects with TableInfo<$SubjectsTable, Subject> {
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       )!,
+      isLocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_locked'],
+      )!,
     );
   }
 
@@ -1776,13 +1801,20 @@ class Subject extends DataClass implements Insertable<Subject> {
   final int id;
   final String name;
   final String notes;
-  const Subject({required this.id, required this.name, required this.notes});
+  final bool isLocked;
+  const Subject({
+    required this.id,
+    required this.name,
+    required this.notes,
+    required this.isLocked,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['name'] = Variable<String>(name);
     map['notes'] = Variable<String>(notes);
+    map['is_locked'] = Variable<bool>(isLocked);
     return map;
   }
 
@@ -1791,6 +1823,7 @@ class Subject extends DataClass implements Insertable<Subject> {
       id: Value(id),
       name: Value(name),
       notes: Value(notes),
+      isLocked: Value(isLocked),
     );
   }
 
@@ -1803,6 +1836,7 @@ class Subject extends DataClass implements Insertable<Subject> {
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       notes: serializer.fromJson<String>(json['notes']),
+      isLocked: serializer.fromJson<bool>(json['isLocked']),
     );
   }
   @override
@@ -1812,19 +1846,23 @@ class Subject extends DataClass implements Insertable<Subject> {
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
       'notes': serializer.toJson<String>(notes),
+      'isLocked': serializer.toJson<bool>(isLocked),
     };
   }
 
-  Subject copyWith({int? id, String? name, String? notes}) => Subject(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    notes: notes ?? this.notes,
-  );
+  Subject copyWith({int? id, String? name, String? notes, bool? isLocked}) =>
+      Subject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        notes: notes ?? this.notes,
+        isLocked: isLocked ?? this.isLocked,
+      );
   Subject copyWithCompanion(SubjectsCompanion data) {
     return Subject(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       notes: data.notes.present ? data.notes.value : this.notes,
+      isLocked: data.isLocked.present ? data.isLocked.value : this.isLocked,
     );
   }
 
@@ -1833,45 +1871,52 @@ class Subject extends DataClass implements Insertable<Subject> {
     return (StringBuffer('Subject(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('isLocked: $isLocked')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, notes);
+  int get hashCode => Object.hash(id, name, notes, isLocked);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Subject &&
           other.id == this.id &&
           other.name == this.name &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.isLocked == this.isLocked);
 }
 
 class SubjectsCompanion extends UpdateCompanion<Subject> {
   final Value<int> id;
   final Value<String> name;
   final Value<String> notes;
+  final Value<bool> isLocked;
   const SubjectsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.notes = const Value.absent(),
+    this.isLocked = const Value.absent(),
   });
   SubjectsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     this.notes = const Value.absent(),
+    this.isLocked = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Subject> custom({
     Expression<int>? id,
     Expression<String>? name,
     Expression<String>? notes,
+    Expression<bool>? isLocked,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (notes != null) 'notes': notes,
+      if (isLocked != null) 'is_locked': isLocked,
     });
   }
 
@@ -1879,11 +1924,13 @@ class SubjectsCompanion extends UpdateCompanion<Subject> {
     Value<int>? id,
     Value<String>? name,
     Value<String>? notes,
+    Value<bool>? isLocked,
   }) {
     return SubjectsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       notes: notes ?? this.notes,
+      isLocked: isLocked ?? this.isLocked,
     );
   }
 
@@ -1899,6 +1946,9 @@ class SubjectsCompanion extends UpdateCompanion<Subject> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (isLocked.present) {
+      map['is_locked'] = Variable<bool>(isLocked.value);
+    }
     return map;
   }
 
@@ -1907,7 +1957,8 @@ class SubjectsCompanion extends UpdateCompanion<Subject> {
     return (StringBuffer('SubjectsCompanion(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('isLocked: $isLocked')
           ..write(')'))
         .toString();
   }
@@ -2565,8 +2616,30 @@ class $SubjectPhotosTable extends SubjectPhotos
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _savedToGalleryMeta = const VerificationMeta(
+    'savedToGallery',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, subjectId, path, takenAt, name];
+  late final GeneratedColumn<bool> savedToGallery = GeneratedColumn<bool>(
+    'saved_to_gallery',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("saved_to_gallery" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    subjectId,
+    path,
+    takenAt,
+    name,
+    savedToGallery,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2612,6 +2685,15 @@ class $SubjectPhotosTable extends SubjectPhotos
         name.isAcceptableOrUnknown(data['name']!, _nameMeta),
       );
     }
+    if (data.containsKey('saved_to_gallery')) {
+      context.handle(
+        _savedToGalleryMeta,
+        savedToGallery.isAcceptableOrUnknown(
+          data['saved_to_gallery']!,
+          _savedToGalleryMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2641,6 +2723,10 @@ class $SubjectPhotosTable extends SubjectPhotos
         DriftSqlType.string,
         data['${effectivePrefix}name'],
       ),
+      savedToGallery: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}saved_to_gallery'],
+      )!,
     );
   }
 
@@ -2656,12 +2742,14 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
   final String path;
   final String takenAt;
   final String? name;
+  final bool savedToGallery;
   const SubjectPhoto({
     required this.id,
     required this.subjectId,
     required this.path,
     required this.takenAt,
     this.name,
+    required this.savedToGallery,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2673,6 +2761,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
     if (!nullToAbsent || name != null) {
       map['name'] = Variable<String>(name);
     }
+    map['saved_to_gallery'] = Variable<bool>(savedToGallery);
     return map;
   }
 
@@ -2683,6 +2772,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       path: Value(path),
       takenAt: Value(takenAt),
       name: name == null && nullToAbsent ? const Value.absent() : Value(name),
+      savedToGallery: Value(savedToGallery),
     );
   }
 
@@ -2697,6 +2787,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       path: serializer.fromJson<String>(json['path']),
       takenAt: serializer.fromJson<String>(json['takenAt']),
       name: serializer.fromJson<String?>(json['name']),
+      savedToGallery: serializer.fromJson<bool>(json['savedToGallery']),
     );
   }
   @override
@@ -2708,6 +2799,7 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       'path': serializer.toJson<String>(path),
       'takenAt': serializer.toJson<String>(takenAt),
       'name': serializer.toJson<String?>(name),
+      'savedToGallery': serializer.toJson<bool>(savedToGallery),
     };
   }
 
@@ -2717,12 +2809,14 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
     String? path,
     String? takenAt,
     Value<String?> name = const Value.absent(),
+    bool? savedToGallery,
   }) => SubjectPhoto(
     id: id ?? this.id,
     subjectId: subjectId ?? this.subjectId,
     path: path ?? this.path,
     takenAt: takenAt ?? this.takenAt,
     name: name.present ? name.value : this.name,
+    savedToGallery: savedToGallery ?? this.savedToGallery,
   );
   SubjectPhoto copyWithCompanion(SubjectPhotosCompanion data) {
     return SubjectPhoto(
@@ -2731,6 +2825,9 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
       path: data.path.present ? data.path.value : this.path,
       takenAt: data.takenAt.present ? data.takenAt.value : this.takenAt,
       name: data.name.present ? data.name.value : this.name,
+      savedToGallery: data.savedToGallery.present
+          ? data.savedToGallery.value
+          : this.savedToGallery,
     );
   }
 
@@ -2741,13 +2838,15 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
           ..write('subjectId: $subjectId, ')
           ..write('path: $path, ')
           ..write('takenAt: $takenAt, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('savedToGallery: $savedToGallery')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, subjectId, path, takenAt, name);
+  int get hashCode =>
+      Object.hash(id, subjectId, path, takenAt, name, savedToGallery);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2756,7 +2855,8 @@ class SubjectPhoto extends DataClass implements Insertable<SubjectPhoto> {
           other.subjectId == this.subjectId &&
           other.path == this.path &&
           other.takenAt == this.takenAt &&
-          other.name == this.name);
+          other.name == this.name &&
+          other.savedToGallery == this.savedToGallery);
 }
 
 class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
@@ -2765,12 +2865,14 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
   final Value<String> path;
   final Value<String> takenAt;
   final Value<String?> name;
+  final Value<bool> savedToGallery;
   const SubjectPhotosCompanion({
     this.id = const Value.absent(),
     this.subjectId = const Value.absent(),
     this.path = const Value.absent(),
     this.takenAt = const Value.absent(),
     this.name = const Value.absent(),
+    this.savedToGallery = const Value.absent(),
   });
   SubjectPhotosCompanion.insert({
     this.id = const Value.absent(),
@@ -2778,6 +2880,7 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     required String path,
     required String takenAt,
     this.name = const Value.absent(),
+    this.savedToGallery = const Value.absent(),
   }) : subjectId = Value(subjectId),
        path = Value(path),
        takenAt = Value(takenAt);
@@ -2787,6 +2890,7 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     Expression<String>? path,
     Expression<String>? takenAt,
     Expression<String>? name,
+    Expression<bool>? savedToGallery,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2794,6 +2898,7 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
       if (path != null) 'path': path,
       if (takenAt != null) 'taken_at': takenAt,
       if (name != null) 'name': name,
+      if (savedToGallery != null) 'saved_to_gallery': savedToGallery,
     });
   }
 
@@ -2803,6 +2908,7 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     Value<String>? path,
     Value<String>? takenAt,
     Value<String?>? name,
+    Value<bool>? savedToGallery,
   }) {
     return SubjectPhotosCompanion(
       id: id ?? this.id,
@@ -2810,6 +2916,7 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
       path: path ?? this.path,
       takenAt: takenAt ?? this.takenAt,
       name: name ?? this.name,
+      savedToGallery: savedToGallery ?? this.savedToGallery,
     );
   }
 
@@ -2831,6 +2938,9 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
+    if (savedToGallery.present) {
+      map['saved_to_gallery'] = Variable<bool>(savedToGallery.value);
+    }
     return map;
   }
 
@@ -2841,7 +2951,8 @@ class SubjectPhotosCompanion extends UpdateCompanion<SubjectPhoto> {
           ..write('subjectId: $subjectId, ')
           ..write('path: $path, ')
           ..write('takenAt: $takenAt, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('savedToGallery: $savedToGallery')
           ..write(')'))
         .toString();
   }
@@ -4036,11 +4147,13 @@ typedef $$SubjectsTableCreateCompanionBuilder = SubjectsCompanion Function({
   Value<int> id,
   required String name,
   Value<String> notes,
+  Value<bool> isLocked,
 });
 typedef $$SubjectsTableUpdateCompanionBuilder = SubjectsCompanion Function({
   Value<int> id,
   Value<String> name,
   Value<String> notes,
+  Value<bool> isLocked,
 });
 
 final class $$SubjectsTableReferences
@@ -4123,6 +4236,11 @@ class $$SubjectsTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
     column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isLocked => $composableBuilder(
+    column: $table.isLocked,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4225,6 +4343,11 @@ class $$SubjectsTableOrderingComposer
     column: $table.notes,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isLocked => $composableBuilder(
+    column: $table.isLocked,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SubjectsTableAnnotationComposer
@@ -4244,6 +4367,9 @@ class $$SubjectsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<bool> get isLocked =>
+      $composableBuilder(column: $table.isLocked, builder: (column) => column);
 
   Expression<T> subjectLinksRefs<T extends Object>(
     Expression<T> Function($$SubjectLinksTableAnnotationComposer a) f,
@@ -4351,16 +4477,30 @@ class $$SubjectsTableTableManager
               $$SubjectsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$SubjectsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            Value<String> name = const Value.absent(),
-            Value<String> notes = const Value.absent(),
-          }) => SubjectsCompanion(id: id, name: name, notes: notes),
-          createCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            required String name,
-            Value<String> notes = const Value.absent(),
-          }) => SubjectsCompanion.insert(id: id, name: name, notes: notes),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<bool> isLocked = const Value.absent(),
+              }) => SubjectsCompanion(
+                id: id,
+                name: name,
+                notes: notes,
+                isLocked: isLocked,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                Value<String> notes = const Value.absent(),
+                Value<bool> isLocked = const Value.absent(),
+              }) => SubjectsCompanion.insert(
+                id: id,
+                name: name,
+                notes: notes,
+                isLocked: isLocked,
+              ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
@@ -5058,6 +5198,7 @@ typedef $$SubjectPhotosTableCreateCompanionBuilder =
       required String path,
       required String takenAt,
       Value<String?> name,
+      Value<bool> savedToGallery,
     });
 typedef $$SubjectPhotosTableUpdateCompanionBuilder =
     SubjectPhotosCompanion Function({
@@ -5066,6 +5207,7 @@ typedef $$SubjectPhotosTableUpdateCompanionBuilder =
       Value<String> path,
       Value<String> takenAt,
       Value<String?> name,
+      Value<bool> savedToGallery,
     });
 
 final class $$SubjectPhotosTableReferences
@@ -5123,6 +5265,11 @@ class $$SubjectPhotosTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get savedToGallery => $composableBuilder(
+    column: $table.savedToGallery,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SubjectsTableFilterComposer get subjectId {
     final $$SubjectsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5176,6 +5323,11 @@ class $$SubjectPhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get savedToGallery => $composableBuilder(
+    column: $table.savedToGallery,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SubjectsTableOrderingComposer get subjectId {
     final $$SubjectsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5220,6 +5372,11 @@ class $$SubjectPhotosTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<bool> get savedToGallery => $composableBuilder(
+    column: $table.savedToGallery,
+    builder: (column) => column,
+  );
 
   $$SubjectsTableAnnotationComposer get subjectId {
     final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
@@ -5278,12 +5435,14 @@ class $$SubjectPhotosTableTableManager
                 Value<String> path = const Value.absent(),
                 Value<String> takenAt = const Value.absent(),
                 Value<String?> name = const Value.absent(),
+                Value<bool> savedToGallery = const Value.absent(),
               }) => SubjectPhotosCompanion(
                 id: id,
                 subjectId: subjectId,
                 path: path,
                 takenAt: takenAt,
                 name: name,
+                savedToGallery: savedToGallery,
               ),
           createCompanionCallback:
               ({
@@ -5292,12 +5451,14 @@ class $$SubjectPhotosTableTableManager
                 required String path,
                 required String takenAt,
                 Value<String?> name = const Value.absent(),
+                Value<bool> savedToGallery = const Value.absent(),
               }) => SubjectPhotosCompanion.insert(
                 id: id,
                 subjectId: subjectId,
                 path: path,
                 takenAt: takenAt,
                 name: name,
+                savedToGallery: savedToGallery,
               ),
           withReferenceMapper: (p0) => p0
               .map(

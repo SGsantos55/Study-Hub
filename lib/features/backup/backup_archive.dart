@@ -208,7 +208,7 @@ class BackupArchive {
         jsonDecode(utf8.decode(await frame())) as Map,
       );
       if (manifest['format'] != 1 ||
-          manifest['schema'] != 8 ||
+          !{8, 9}.contains(manifest['schema']) ||
           manifest['tables'] is! Map ||
           manifest['files'] is! List ||
           manifest['revision'] is! int ||
@@ -269,6 +269,14 @@ class BackupArchive {
         !backupTables.every(tables.containsKey)) {
       throw const RepositoryException('Invalid backup tables.');
     }
+    if (snapshot.manifest['schema'] == 8) {
+      for (final row in tables['subjects'] as List) {
+        if (row is Map) row['is_locked'] = 0;
+      }
+      for (final row in tables['subject_photos'] as List) {
+        if (row is Map) row['saved_to_gallery'] = 0;
+      }
+    }
     final references = <String>{};
     for (final table in backupTables) {
       final columns = await database
@@ -291,6 +299,11 @@ class BackupArchive {
             (!['open', 'done'].contains(raw['status']) ||
                 !['none', 'pending', 'read'].contains(raw['alert_status']))) {
           throw const RepositoryException('Invalid todo state.');
+        }
+        if ((table == 'subjects' && !{0, 1}.contains(raw['is_locked'])) ||
+            (table == 'subject_photos' &&
+                !{0, 1}.contains(raw['saved_to_gallery']))) {
+          throw const RepositoryException('Invalid subject state.');
         }
         if (table == 'routine_documents' &&
             !['image', 'pdf'].contains(raw['kind'])) {

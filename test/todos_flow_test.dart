@@ -13,7 +13,10 @@ class _FakeAuth implements DeviceAuthenticator {
   final DeviceAuthResult result;
 
   @override
-  Future<DeviceAuthResult> authenticate(String reason) async => result;
+  Future<DeviceAuthResult> authenticate(
+    String reason, {
+    bool biometricOnly = false,
+  }) async => result;
 }
 
 Future<void> pumpApp(

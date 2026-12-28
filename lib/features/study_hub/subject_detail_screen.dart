@@ -56,9 +56,17 @@ class SubjectDetailScreen extends ConsumerWidget {
                 PopupMenuButton<String>(
                   onSelected: (action) =>
                       _onAction(context, ref, value, action),
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'rename', child: Text('Rename')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                    PopupMenuItem(
+                      value: 'lock',
+                      child: Text(
+                        value.isLocked
+                            ? 'Remove fingerprint lock'
+                            : 'Lock with fingerprint',
+                      ),
+                    ),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ],
@@ -90,6 +98,20 @@ class SubjectDetailScreen extends ConsumerWidget {
     String action,
   ) async {
     final repository = ref.read(studyHubRepositoryProvider);
+    if (action == 'lock') {
+      final enabling = !subject.isLocked;
+      if (!await authenticateWithFingerprint(
+        context,
+        ref,
+        enabling ? 'Lock ${subject.name}' : 'Unlock ${subject.name}',
+      )) {
+        return;
+      }
+      await repository.setSubjectLocked(subject.id, enabling);
+      ref.invalidate(subjectProvider(subject.id));
+      ref.invalidate(subjectsProvider);
+      return;
+    }
     if (action == 'rename') {
       final name = await askText(
         context,
@@ -912,7 +934,7 @@ class _PhotosTab extends ConsumerWidget {
     }
     await ref
         .read(studyHubRepositoryProvider)
-        .addPhoto(subjectId, sourcePath: shot.path, captured: true);
+        .addPhoto(subjectId, sourcePath: shot.path);
     ref.invalidate(subjectPhotosProvider(subjectId));
   }
 }
@@ -949,10 +971,23 @@ class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
     }
   }
 
+  late bool _saved = widget.photo.savedToGallery;
+
   Future<void> _saveToPhone() async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (_saved) {
+      messenger.showSnackBar(const SnackBar(content: Text('Already saved')));
+      return;
+    }
     try {
       await ref.read(photoGallerySaverProvider)(widget.photo.path);
+      await ref
+          .read(studyHubRepositoryProvider)
+          .markPhotoSaved(widget.photo.id);
+      ref.invalidate(subjectPhotosProvider(widget.subjectId));
+      if (mounted) {
+        setState(() => _saved = true);
+      }
       messenger.showSnackBar(
         const SnackBar(content: Text('Saved to your gallery')),
       );
@@ -980,12 +1015,13 @@ class _PhotoViewerScreenState extends ConsumerState<_PhotoViewerScreen> {
                         '${taken.minute.toString().padLeft(2, '0')}'),
         ),
         actions: [
-          if (StudyHubRepository.isCapturedPhoto(widget.photo.path))
-            IconButton(
-              tooltip: 'Save to phone',
-              icon: const Icon(Icons.download_rounded),
-              onPressed: _saveToPhone,
+          IconButton(
+            tooltip: 'Save to phone',
+            icon: Icon(
+              _saved ? Icons.download_done_rounded : Icons.download_rounded,
             ),
+            onPressed: _saveToPhone,
+          ),
           IconButton(
             tooltip: 'Rename photo',
             icon: const Icon(Icons.edit_outlined),

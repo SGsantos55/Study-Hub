@@ -65,8 +65,7 @@ void main() {
   ) async {
     final file = File('${directory.path}/shot.jpg')..writeAsBytesSync([0]);
     await tester.runAsync(
-      () =>
-          repository.addPhoto(subjectId, sourcePath: file.path, captured: true),
+      () => repository.addPhoto(subjectId, sourcePath: file.path),
     );
     final saved = <String>[];
 
@@ -109,7 +108,9 @@ void main() {
     expect(find.text('Saved to your gallery'), findsOneWidget);
   });
 
-  testWidgets('photo viewer hides save for imported photos', (tester) async {
+  testWidgets('photo viewer says already saved on a second save', (
+    tester,
+  ) async {
     final file = File('${directory.path}/shot.jpg')..writeAsBytesSync([0]);
     await tester.runAsync(
       () => repository.addPhoto(subjectId, sourcePath: file.path),
@@ -144,9 +145,25 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    await tester.tap(find.byTooltip('Save to phone'));
     await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Saved to your gallery'), findsOneWidget);
 
-    expect(find.byTooltip('Save to phone'), findsNothing);
-    expect(find.byTooltip('Rename photo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Save to phone'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Already saved'), findsOneWidget);
+    expect(saved.length, 1);
+    final photo = (await tester.runAsync(
+      () => repository.photosFor(subjectId),
+    ))!.single;
+    expect(photo.savedToGallery, isTrue);
+  });
+
+  test('subjects can be created locked and toggled', () async {
+    final id = await repository.createSubject('Chemistry', locked: true);
+    expect((await repository.subject(id))!.isLocked, isTrue);
+    expect((await repository.subject(subjectId))!.isLocked, isFalse);
+    await repository.setSubjectLocked(id, false);
+    expect((await repository.subject(id))!.isLocked, isFalse);
   });
 }

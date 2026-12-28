@@ -457,6 +457,10 @@ void main() {
         );
       }
       await db.customStatement('DROP TABLE backup_revision');
+      await db.customStatement('ALTER TABLE subjects DROP COLUMN is_locked');
+      await db.customStatement(
+        'ALTER TABLE subject_photos DROP COLUMN saved_to_gallery',
+      );
       await db.customStatement('PRAGMA user_version = 7');
       await db.close();
       db = AppDatabase.forTesting(NativeDatabase(file));

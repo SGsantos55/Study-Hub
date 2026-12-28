@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/database.dart';
 import '../../data/repository_exception.dart';
+import '../lock/device_auth.dart';
 import 'study_hub_repository.dart';
 
 Future<String?> askText(
@@ -33,6 +35,35 @@ Future<String?> askText(
       ],
     ),
   );
+}
+
+Future<bool> authenticateWithFingerprint(
+  BuildContext context,
+  WidgetRef ref,
+  String reason,
+) async {
+  final result = await ref
+      .read(deviceAuthenticatorProvider)
+      .authenticate(reason, biometricOnly: true);
+  if (result != DeviceAuthResult.success && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result == DeviceAuthResult.unavailable
+              ? 'Set up a fingerprint in phone settings first.'
+              : 'Fingerprint not recognised.',
+        ),
+      ),
+    );
+  }
+  return result == DeviceAuthResult.success;
+}
+
+class _NewSubject {
+  const _NewSubject(this.name, this.locked);
+
+  final String name;
+  final bool locked;
 }
 
 class StudyHubScreen extends ConsumerWidget {
@@ -73,8 +104,12 @@ class StudyHubScreen extends ConsumerWidget {
                       child: Text(subject.name.characters.first.toUpperCase()),
                     ),
                     title: Text(subject.name),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.go('/study/${subject.id}'),
+                    trailing: Icon(
+                      subject.isLocked
+                          ? Icons.lock_outline
+                          : Icons.chevron_right,
+                    ),
+                    onTap: () => _open(context, ref, subject),
                   ),
                 ),
             ],
@@ -84,13 +119,70 @@ class StudyHubScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _open(
+    BuildContext context,
+    WidgetRef ref,
+    Subject subject,
+  ) async {
+    if (subject.isLocked &&
+        !await authenticateWithFingerprint(
+          context,
+          ref,
+          'Unlock ${subject.name}',
+        )) {
+      return;
+    }
+    if (context.mounted) {
+      context.go('/study/${subject.id}');
+    }
+  }
+
   Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final name = await askText(context, title: 'New subject');
-    if (name == null || !context.mounted) {
+    final controller = TextEditingController();
+    var locked = false;
+    final created = await showDialog<_NewSubject>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('New subject'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Name'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Lock with fingerprint'),
+                value: locked,
+                onChanged: (value) => setState(() => locked = value),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pop(_NewSubject(controller.text, locked)),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (created == null || !context.mounted) {
       return;
     }
     try {
-      await ref.read(studyHubRepositoryProvider).createSubject(name);
+      await ref
+          .read(studyHubRepositoryProvider)
+          .createSubject(created.name, locked: created.locked);
       ref.invalidate(subjectsProvider);
     } on RepositoryException catch (error) {
       if (context.mounted) {
